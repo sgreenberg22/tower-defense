@@ -66,7 +66,9 @@ test('modal() names its dialog, traps Tab and returns focus to the opener', () =
   assert.match(src, /box\.querySelector\('h1, h2, h3'\) \|\| box\.querySelector\('p'\)/, 'heading first, then a paragraph');
   assert.match(src, /setAttribute\('aria-label', 'Dialog'\)/, 'plain fallback so a dialog is never unnamed');
   assert.match(src, /e\.key === 'Tab' && root\.lastElementChild === back/, 'only the topmost dialog traps Tab');
-  assert.match(src, /opener\.focus\(\{ preventScroll: true \}\);\n\s+onClose && onClose\(\)/, 'focus returns before onClose runs');
+  // v1.70.1 (DEC-039): the opener gets the focus back (or, if it has gone, the dialog now on top), before onClose runs
+  assert.match(src, /returnTarget\(\[opener !== document\.body \? opener : null, top\?\.querySelector\(FOCUSABLE\)\]\)/);
+  assert.match(src, /giveBack\(\);\n\s+onClose && onClose\(\)/, 'focus returns before onClose runs');
 });
 
 // ---------- ARIA and label-in-name (WCAG 4.1.2, 2.5.3) ----------
@@ -104,6 +106,6 @@ test('keyboard hints are drawn by CSS, so they never join the text a button show
   assert.match(dom, /export const kbd = \(k\) => h\('span', \{ class: 'kbd', 'aria-hidden': 'true', 'data-k': k \}\)/);
   assert.match(css, /\.kbd::after \{ content: attr\(data-k\); \}/);
   assert.match(css, /\.tbtn \.k::after, \.abil \.key::after \{ content: attr\(data-k\); \}/);
-  assert.match(play, /class: 'k', 'data-k': HOTKEYS\[i\] \|\| ''/);
+  assert.match(play, /class: 'k', 'data-k': this\.k\('tower' \+ \(i \+ 1\)\)/, 'the hint shows the key as the player bound it (v1.70.1)');
   assert.match(play, /class: 'key', 'data-k': key/);
 });

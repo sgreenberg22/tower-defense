@@ -19,6 +19,8 @@ import { buildMap, MAPS, MAP_ORDER } from '../game/maps.js';
 import { canVibrate } from './haptics.js';
 import { QUALITY_STEPS, QUALITY_HINT } from '../game/quality.js';
 import { t } from './i18n.js';
+import { keyBindingsSection } from './rebind.js';
+import { artKeyLabel } from './keys.js';
 import { PROFILE_VERSION } from '../core/migrate.js';
 import { BOONS, TOWERS, ENEMIES, BOSSES, BOSS_DESC, WEAPONS, MODIFIERS, ASCENSION, KEEP, KEEP_BRANCHES, GIFTS, CLAN_LEVELS, DIFFICULTY, HEADSTART, ABILITIES, ART_KEYS, ART_SLOTS } from '../data/balance.js';
 import { scoreMultiplier } from '../game/economy.js';
@@ -144,12 +146,12 @@ export function setupScreen(app, pre = {}) {
       const sub = !ok ? `Unlock in The Keep · ✦ ${fmt(A.buy || KEEP.find((k) => k.id === A.keep)?.cost[0] || 0)}` : `${A.desc} Recharge ${A.cd}s.`;
       return h('button', { class: 'opt', 'aria-pressed': String(on), disabled: !ok || (!on && st.loadout.length >= slots), title: A.desc,
         onclick: () => { if (!ok) return; st.loadout = on ? st.loadout.filter((x) => x !== id) : [...st.loadout, id].slice(0, slots); p.loadout = [...st.loadout]; saveProfile(p); render(); } },
-      h('span', { class: 'box' }, on ? '✓' : ''), h('span', {}, h('b', {}, `${A.icon} ${A.name}`), h('small', {}, sub)), h('span', {}, ok ? (on ? ART_KEYS[st.loadout.indexOf(id)] : '') : '🔒'));
+      h('span', { class: 'box' }, on ? '✓' : ''), h('span', {}, h('b', {}, `${A.icon} ${A.name}`), h('small', {}, sub)), h('span', {}, ok ? (on ? artKeyLabel(p.settings.keys, st.loadout.indexOf(id)) : '') : '🔒'));
     });
     const slotStrip = h('div', { class: 'slot-strip' }, Array.from({ length: ART_SLOTS.max }, (_, i) => {
       const id = st.loadout[i], A = id && ABILITIES[id];
       if (i >= slots) return h('div', { class: 'slot', title: 'Buy Arsenal in The Keep for more slots' }, '🔒', h('small', {}, 'Keep'));
-      return h('div', { class: 'slot' + (A ? ' full' : '') }, A ? A.icon : '+', h('small', {}, A ? `${ART_KEYS[i]} · ${A.name}` : 'Empty'));
+      return h('div', { class: 'slot' + (A ? ' full' : '') }, A ? A.icon : '+', h('small', {}, A ? `${artKeyLabel(p.settings.keys, i)} · ${A.name}` : 'Empty'));
     }));
     const mods = Object.entries(MODIFIERS).map(([id, m]) => h('button', { class: 'opt', 'aria-pressed': String(st.mods.has(id)), onclick: () => { st.mods.has(id) ? st.mods.delete(id) : st.mods.add(id); render(); } },
       h('span', { class: 'box' }, st.mods.has(id) ? '✓' : ''), h('span', {}, h('b', {}, m.name), h('small', {}, m.desc)), h('span', { class: m.score >= 0 ? 'gold-text' : 'muted' }, (m.score >= 0 ? '+' : '') + Math.round(m.score * 100) + '%')));
@@ -634,6 +636,7 @@ export function settingsModal(app, inGame, first = app.settingsTab || 'sound') {
   };
   const nameInput = h('input', { type: 'text', value: p.name, maxlength: 20, 'aria-label': 'Display name' });
   const recoverInput = h('input', { type: 'text', placeholder: 'Recovery code', 'aria-label': 'Recovery code' });
+  let keysUi = null;   // the rebind list, while the Controls tab shows it
   const panels = {
     sound: () => [slider('Master volume', 'master'), slider('Effects', 'sfx'), slider('Music', 'music'), toggle('Mute everything', 'muted')],
     display: () => [
@@ -648,6 +651,7 @@ export function settingsModal(app, inGame, first = app.settingsTab || 'sound') {
       canVibrate() ? toggle('Vibration', 'haptics', 'Short buzzes for bosses, records and rewards') : null,
       toggle('Warn before ending a Dominion turn', 'domWarn', 'Lists unused orders, armies, lore and open choices before a turn ends.'),
       h('p', { class: 'muted small-print' }, t('settings.keys')),
+      (keysUi = keyBindingsSection(app)),
     ],
     access: () => [
       toggle('Reduced motion', 'reducedMotion', 'Fewer particles and animations'),
@@ -684,6 +688,7 @@ export function settingsModal(app, inGame, first = app.settingsTab || 'sound') {
   const tabs = h('div', { class: 'tabs settings-tabs', role: 'tablist', 'aria-label': t('settings.tabs') }, tabBtns);
   panel.id = `${uid}-panel`;
   function show(id, focus = false) {
+    keysUi?.stopCapture(); keysUi = null;
     tab = app.settingsTab = id;
     SETTINGS_TABS.forEach(([tid], i) => { const on = tid === id; tabBtns[i].setAttribute('aria-selected', String(on)); tabBtns[i].tabIndex = on ? 0 : -1; if (on && focus) tabBtns[i].focus(); });
     panel.setAttribute('aria-labelledby', `${uid}-${id}`);
@@ -700,7 +705,7 @@ export function settingsModal(app, inGame, first = app.settingsTab || 'sound') {
     h('h2', {}, 'Settings'),
     tabs, panel,
     h('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1rem' } }, h('button', { class: 'btn gold', onclick: () => m.close() }, 'Done')),
-  ], { wide: true, onClose: () => { saveProfile(p); if (inGame && app.session) { app.session.paused = false; app.session.last = performance.now(); } } });
+  ], { wide: true, onClose: () => { keysUi?.stopCapture(); saveProfile(p); if (inGame && app.session) { app.session.paused = false; app.session.last = performance.now(); } } });
   m.tabs = tabs; m.show = show;
   if (inGame && app.session) app.session.paused = true;
   return m;

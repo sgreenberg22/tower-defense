@@ -87,6 +87,8 @@ export class Renderer {
     this.ts = 40; this.ox = 0; this.oy = 0;
     this.time = 0;
     this.hover = null;          // {x,y} tile
+    this.cursor = null;         // {x,y} the keyboard/gamepad plot cursor (v1.70.1)
+    this.mark = null;           // the foe the keyboard targeted (v1.70.1)
     this.ghost = null;          // {type, x, y, ok}
     this.selected = null;       // tower
     this.colorblind = false;
@@ -510,6 +512,7 @@ export class Renderer {
         roundRect(ctx, h.x * ts + 2, h.y * ts + 2, ts - 4, ts - 4, ts * 0.12); ctx.stroke();
       }
     }
+    drawCursorRings(ctx, ts, this.cursor, this.mark);
 
     // Charge reticle
     if (this.charge) {
@@ -1460,5 +1463,23 @@ export function drawIcon(canvas, kind, id, opts = {}) {
     const e = { x: size / 2 / r.ts, y: (size * (boss ? 0.8 : 0.8)) / r.ts, size: def.size, color: opts.silhouette ? '#3a3f52' : def.color, type: boss ? 'boss' : id, boss, gear: opts.gear || 0, vx: 0.1, vy: 0, bob: 0, hp: 1, maxHp: 1, air: !!def.air, speed: 0, flash: 0, shield: 0, slowT: 0, burnT: 0, stunT: 0, stealthT: 0, buffT: 0 };
     if (opts.silhouette) ctx.globalAlpha = 0.9;
     r.drawEnemy(e, null);
+  }
+}
+
+// v1.70.1 (DEC-035): the keyboard/gamepad plot cursor and the targeted foe, as still rings: no pulse, no motion, so they read
+// the same with Reduced motion on. A dark under-stroke keeps them visible on snow and sand. Shared by the 2D and 3D views.
+export function drawCursorRings(ctx, ts, cursor, mark) {
+  if (cursor) {
+    const cx = (cursor.x + 0.5) * ts, cy = (cursor.y + 0.5) * ts, r = ts * 0.56;
+    ctx.lineWidth = ts * 0.13; ctx.strokeStyle = 'rgba(20,16,10,0.55)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = ts * 0.07; ctx.strokeStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (mark && !mark.dead) {
+    const cx = mark.x * ts, cy = (mark.y - mark.size * 0.35 - (mark.air ? 0.35 : 0)) * ts, r = ts * Math.max(0.35, mark.size * 0.75);
+    ctx.lineWidth = ts * 0.1; ctx.strokeStyle = 'rgba(20,16,10,0.5)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = ts * 0.05; ctx.strokeStyle = '#ff8a5c'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {   // four short ticks, like a sight
+      ctx.beginPath(); ctx.moveTo(cx + dx * r * 0.75, cy + dy * r * 0.75); ctx.lineTo(cx + dx * r * 1.3, cy + dy * r * 1.3); ctx.stroke();
+    }
   }
 }

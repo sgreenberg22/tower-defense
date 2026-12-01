@@ -1,7 +1,7 @@
 # IMPROVEMENTS
 
 Progress on the improvement list. `[x]` shipped, `[=]` already in the game (checked in the code), `[ ]` not done yet (with the reason where there is one).
-**Shipped: 124 · already present: 41 · open: 212**
+**Shipped: 137 · already present: 41 · open: 208**
 
 
 
@@ -30,9 +30,9 @@ Progress on the improvement list. `[x]` shipped, `[=]` already in the game (chec
 - [ ] CL-21 Build menu sort/filter: by cost, by role (ground, air, support), and a "recommended for this wave" badge using `threatProfile`. — not started
 - [ ] CL-22 "Why did my tower miss?" hint: show a small note when a Mortar/Cannon shot is dodged or a flyer is out of reach of ground-only towers. — not started
 - [ ] CL-23 Tower synergy hints: a faint link line and a short tip when two adjacent towers interact (Frost + Tesla, Venom + Catapult, etc.). Calm line only, no pulse. — not started
-- [ ] CL-24 Quick-build hotkeys with a rebind screen (keys are fixed today, no rebind). Store in the profile. — rebinding needs a keys screen; not started
-- [ ] CL-25 Keyboard-only play: arrow keys move a plot cursor, Enter builds, U upgrades, S sells. — not started
-- [ ] CL-26 Gamepad support (none today): D-pad plot cursor, A build, X upgrade, Y sell, Start pause. — not started
+- [x] CL-24 Quick-build hotkeys with a rebind screen (keys are fixed today, no rebind). Store in the profile. — DEC-031/032: src/ui/keys.js keymap, Settings › Controls rebind screen with conflict checks, stored in settings.keys (profile v3)
+- [x] CL-25 Keyboard-only play: arrow keys move a plot cursor, Enter builds, U upgrades, S sells. — DEC-034/035/037: plot cursor (src/ui/cursor.js) drawn as a still ring in 2D and 3D, Tab/Space hero fire; a keyboard-only run clears wave 3 in tests
+- [x] CL-26 Gamepad support (none today): D-pad plot cursor, A build, X upgrade, Y sell, Start pause. — DEC-040/041: src/ui/input.js, polled in the run loop; LB/RB speed, LT/RT tower, Back starts the wave; rumble and a pause on disconnect
 - [=] CL-27 Wave-speed control: add 4x and a "skip to wave end" for fully cleared fields; keep the speed timer test green. — already there: F cycles 1x to 4x
 - [=] CL-28 Smart pause: auto-pause when the tab loses focus, with a calm banner. — already there: the run pauses when the tab is hidden
 - [ ] CL-29 Modifier set presets: save and name a combination of `MODIFIERS` for one-tap replay. — not started
@@ -192,7 +192,7 @@ Progress on the improvement list. `[x]` shipped, `[=]` already in the game (chec
 - [ ] WR-17 Stick sensitivity and dead-zone sliders; left-handed layout toggle. — input settings; not started
 - [ ] WR-18 Camera: a recenter button, a look-ahead toggle, and a "never inside the keep" test already exists, so add a high-camera option for wide fields. — camera options; not started
 - [=] WR-19 Auto-attack toggle for accessibility (hold-to-attack remains the default). — already there: the Assist toggle already auto-attacks anything in reach
-- [ ] WR-20 Keys: add a rebind screen; today WASD/arrows, J/Space, K, L/Shift, I, Q/E are fixed. — key rebinding; not started
+- [x] WR-20 Keys: add a rebind screen; today WASD/arrows, J/Space, K, L/Shift, I, Q/E are fixed. — DEC-033: the Warrior keys are a section of the same keymap and rebind screen
 - [ ] WR-21 Revive mechanic: tap to speed up the rise after a fall (`w_unbroken` stays). (B) — (B) revive mechanic; balance decision
 - [x] WR-22 Summary: damage dealt vs. towers' damage share, deaths, best combo, perks taken (a "your build" line). — Summary line: your warrior vs the towers, falls and the perks taken
 - [ ] WR-23 Warrior-only achievements: "Perfect Duel", "Hold the Camp", "No-Dodge Wave". — achievements; not started

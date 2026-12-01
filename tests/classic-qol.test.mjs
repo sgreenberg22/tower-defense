@@ -1,5 +1,6 @@
 // v1.61.0 · Classic quality of life: undo, per-wave breach tracking.
 import { test } from 'node:test';
+import { actionFor } from '../src/ui/keys.js';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/engine.js';
 import { TOWERS, UNDO, TIER } from '../src/data/balance.js';
@@ -135,7 +136,10 @@ test('the play screen offers undo, answers Ctrl+Z, shows the wave strip, and the
   const play = read('src/ui/play.js');
   assert.match(play, /for \(const ev of \['build', 'upgrade', 'sell'\]\) g\.on\(ev, \(\) => this\.offerUndo\(\)\)/);
   assert.match(play, /if \(g\.auto \|\| !this\.alive\) return;/, "a commander's engineers never offer undo");
-  assert.match(play, /\(e\.ctrlKey \|\| e\.metaKey\) && !e\.shiftKey && e\.key\.toLowerCase\(\) === 'z'/);
+  // v1.70.1: Ctrl+Z (or Cmd+Z) through the keymap; Ctrl+Shift+Z is not undo
+  assert.match(play, /case 'undo': return this\.doUndo\(\);/);
+  assert.equal(actionFor({ key: 'z', ctrlKey: true }, {}), 'undo'); assert.equal(actionFor({ key: 'z', metaKey: true }, {}), 'undo');
+  assert.equal(actionFor({ key: 'Z', ctrlKey: true, shiftKey: true }, {}), null);
   assert.match(play, /waveStrip\(g\)\.slice\(1\)/);
   assert.match(play, /'Armoured wave'/);
   assert.match(play, /Last through the gate/);

@@ -1,5 +1,6 @@
 // v1.37 · Polish pass: locks in the fixes that were found in the audit.
 import { test } from 'node:test';
+import { conflicts, actionFor, actionLabel } from '../src/ui/keys.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -13,12 +14,14 @@ test('the event info sheet has the Renown bonus it prints (it used to throw)', (
 
 test('every keyboard shortcut in a run is bound once: G is the Garrison, B the Foes guide', () => {
   const play = read('src/ui/play.js');
-  const body = play.slice(play.indexOf('this.onKey = (e) =>'), play.indexOf("window.addEventListener('keydown', this.onKey)"));
+  // v1.70.1: the keys come from the keymap (src/ui/keys.js): no key is bound twice in a context unless the pair is meant to share it
+  assert.deepEqual(conflicts({}), []);
+  const body = play.slice(play.indexOf('  keyAction(a, e) {'), play.indexOf('  focusFree() {'));
   const cases = [...body.matchAll(/case '([^']+)':/g)].map((m) => m[1]);
   assert.equal(new Set(cases).size, cases.length, 'duplicate case labels: ' + cases.filter((c, i) => cases.indexOf(c) !== i).join(', '));
-  assert.match(body, /case 'g': this\.togglePanel\('garrison'\)/);
-  assert.match(body, /case 'b': this\.foeGuide\(\)/);
-  assert.match(play, /K\('B', 'Foe guide/);
+  assert.equal(actionFor({ key: 'g' }, {}), 'garrison'); assert.match(body, /case 'garrison': this\.togglePanel\('garrison'\)/);
+  assert.equal(actionFor({ key: 'b' }, {}), 'foeGuide'); assert.match(body, /case 'foeGuide': this\.foeGuide\(\)/);
+  assert.equal(actionLabel('foeGuide'), 'Foe guide');
 });
 
 test('the Daily orders list unfolds under its own row, not inside the folded block', () => {

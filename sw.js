@@ -2,7 +2,7 @@
 // the game version, so a deploy that bumps VERSION (and this file with it) replaces the whole cache. API calls are never cached.
 // v1.70: the shell list below is every module src/main.js reaches (tools/modgraph.mjs --write keeps it; a test checks it),
 // so a phone that closed the game before the worker took over still opens it offline next time.
-const VERSION = '1.70.0';
+const VERSION = '1.70.1';
 const CACHE = `bastion-shell-${VERSION}`;
 const SHELL = [
 // SHELL:start
@@ -24,13 +24,14 @@ const SHELL = [
   'src/meta/prestige.js', 'src/meta/profile.js', 'src/meta/quests.js', 'src/meta/recap.js',
   'src/meta/season.js', 'src/meta/supplies.js', 'src/meta/unlockinfo.js', 'src/net/api.js',
   'src/ui/ambient.js', 'src/ui/assault.js', 'src/ui/attract.js', 'src/ui/blessings.js',
-  'src/ui/codex.js', 'src/ui/commander.js', 'src/ui/dom.js', 'src/ui/dominion.js',
-  'src/ui/dommap.js', 'src/ui/errors.js', 'src/ui/focus.js', 'src/ui/haptics.js',
-  'src/ui/herocontrols.js', 'src/ui/home.js', 'src/ui/howto-script.js', 'src/ui/howto.js',
-  'src/ui/hubs.js', 'src/ui/i18n.js', 'src/ui/install.js', 'src/ui/living.js',
-  'src/ui/loadout.js', 'src/ui/local.js', 'src/ui/mapview.js', 'src/ui/modes.js',
-  'src/ui/nozoom.js', 'src/ui/play.js', 'src/ui/prestige.js', 'src/ui/profile.js',
-  'src/ui/realm-tour-script.js', 'src/ui/realm-tour.js', 'src/ui/realm.js', 'src/ui/screens.js',
+  'src/ui/codex.js', 'src/ui/commander.js', 'src/ui/cursor.js', 'src/ui/dom.js',
+  'src/ui/dominion.js', 'src/ui/dommap.js', 'src/ui/errors.js', 'src/ui/focus.js',
+  'src/ui/haptics.js', 'src/ui/herocontrols.js', 'src/ui/home.js', 'src/ui/howto-script.js',
+  'src/ui/howto.js', 'src/ui/hubs.js', 'src/ui/i18n.js', 'src/ui/input.js',
+  'src/ui/install.js', 'src/ui/keys.js', 'src/ui/living.js', 'src/ui/loadout.js',
+  'src/ui/local.js', 'src/ui/mapview.js', 'src/ui/modes.js', 'src/ui/nozoom.js',
+  'src/ui/play.js', 'src/ui/prestige.js', 'src/ui/profile.js', 'src/ui/realm-tour-script.js',
+  'src/ui/realm-tour.js', 'src/ui/realm.js', 'src/ui/rebind.js', 'src/ui/screens.js',
   'src/ui/season.js', 'src/ui/supplies.js', 'src/ui/themes.js', 'src/ui/together.js',
   'src/ui/tutorial.js', 'src/ui/update.js', 'src/ui/wakelock.js', 'src/ui/warrior.js',
   'src/ui/works.js', 'src/ui/world.js', 'vendor/three.module.min.js',

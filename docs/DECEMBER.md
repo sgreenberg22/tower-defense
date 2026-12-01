@@ -81,36 +81,36 @@ Do not rebuild these. December entries extend them where noted.
 | DEC-028 | Foundation | `docs/MODES.md` lists every mode, board id, seed rule and validation; a test fails on a missing mode id | `docs/MODES.md`, `tests/modes.test.mjs` | S | — | DUPLICATE-of TX-19 | MUST ✓ | B01 |
 | DEC-029 | Foundation | README note: how to add a mode, a tower or a foe, with the file list | `README.md` | S | — | DUPLICATE-of TX-20 | STRETCH ✓ | B01 |
 | DEC-030 | Foundation | `t()` string helper (no translation yet); all new December UI strings go through it | `src/ui/i18n.js` | M | — | DUPLICATE-of UX-19 | STRETCH ✓ | B01 |
-| DEC-031 | Controls | `src/ui/keys.js`: central action→key map replaces the fixed switch at `play.js` onKey | `src/ui/keys.js`, `src/ui/play.js` | M | DEC-006 | NEW | MUST | B02 |
-| DEC-032 | Controls | Rebind screen in Settings › Controls with conflict detection; stored in `settings.keys` | `src/ui/keys.js`, `src/ui/screens.js` | M | DEC-031, DEC-013 | DUPLICATE-of CL-24 | MUST | B02 |
-| DEC-033 | Controls | Warrior keys (WASD, J, K, L, I, Q/E) use the same keymap and rebind screen | `src/ui/keys.js`, `src/ui/warrior.js` | S | DEC-032 | DUPLICATE-of WR-20 | MUST | B02 |
-| DEC-034 | Controls | Keyboard plot cursor: arrows move between plots, Enter builds, U upgrades, S sells | `src/ui/play.js`, `src/ui/keys.js` | L | DEC-031 | DUPLICATE-of CL-25 | MUST | B02 |
-| DEC-035 | Controls | Draw the plot cursor in 2D and 3D as a still ring (no pulse) | `src/game/render.js`, `src/game/render3d.js` | S | DEC-034 | NEW | MUST | B02 |
-| DEC-036 | Controls | Build menu: 1–9 pick a tower, Tab/Shift+Tab cycle, Enter places at the cursor | `src/ui/play.js` | S | DEC-034 | NEW | STRETCH | B02 |
-| DEC-037 | Controls | Keyboard hero fire: Tab targets nearest foe, Space fires, hold Space to charge | `src/ui/play.js`, `src/ui/keys.js` | M | DEC-031 | NEW | MUST | B02 |
-| DEC-038 | Controls | Boon, Draft and encounter modals: 1/2/3 select, Enter confirms | `src/ui/play.js` | S | DEC-031 | NEW | STRETCH | B02 |
-| DEC-039 | Controls | Every modal traps focus and returns it to the opener (extend `src/ui/focus.js`) | `src/ui/focus.js`, `src/ui/dom.js` | S | — | NEW | MUST | B02 |
-| DEC-040 | Controls | `src/ui/input.js`: Gamepad API polled in the run loop only while a run is active | `src/ui/input.js`, `src/ui/play.js` | L | DEC-031 | DUPLICATE-of CL-26 | MUST | B02 |
-| DEC-041 | Controls | Gamepad mapping: D-pad cursor, A build, X upgrade, Y sell, Start pause, LB/RB speed | `src/ui/input.js` | M | DEC-040, DEC-034 | DUPLICATE-of CL-26 | MUST | B02 |
-| DEC-042 | Controls | Gamepad navigates menus via DOM focus order (A = click, B = back) | `src/ui/input.js`, `src/ui/focus.js` | M | DEC-040 | NEW | STRETCH | B02 |
-| DEC-043 | Controls | Gamepad in Warrior: left stick moves, right stick aims, triggers for skill and fury | `src/ui/input.js`, `src/ui/warrior.js` | M | DEC-040 | NEW | STRETCH | B02 |
-| DEC-044 | Controls | Gamepad rumble via `vibrationActuator`, obeying the Vibration setting | `src/ui/input.js`, `src/ui/haptics.js` | S | DEC-040 | NEW | STRETCH | B02 |
-| DEC-045 | Controls | Button hints switch between touch, keyboard and gamepad glyphs by last input used | `src/ui/input.js`, `src/ui/play.js` | M | DEC-040 | NEW | STRETCH | B02 |
-| DEC-046 | Controls | Gamepad disconnect mid-wave pauses the run with a calm banner | `src/ui/input.js`, `src/ui/play.js` | S | DEC-040 | NEW | STRETCH | B02 |
-| DEC-047 | Controls | Stick sensitivity and dead-zone sliders; left-handed layout toggle | `src/ui/warrior.js`, `src/ui/screens.js` | M | DEC-013 | DUPLICATE-of WR-17 | STRETCH | B02 |
-| DEC-048 | Controls | Warrior camera: recenter button, look-ahead toggle, high-camera option | `src/ui/warrior.js`, `src/game/render3d.js` | M | — | DUPLICATE-of WR-18 | STRETCH | B02 |
-| DEC-049 | Controls | Test: default keymap equals the 1.69 fixed keys; rebinds persist; conflicts rejected | `tests/dec-input.test.mjs` | S | DEC-032 | NEW | MUST | B02 |
-| DEC-050 | Controls | Test: mocked `navigator.getGamepads` moves the cursor, builds and pauses | `tests/dec-input.test.mjs` | S | DEC-041 | NEW | MUST | B02 |
-| DEC-051 | Controls | Test: keyboard-only run (cursor, build, upgrade, sell, start wave) clears wave 3 headless | `tests/dec-input.test.mjs` | S | DEC-034 | NEW | MUST | B02 |
-| DEC-052 | Controls | One-handed portrait layout: HUD controls reachable by thumb | `src/ui/play.js`, `css/polish.css` | M | — | DUPLICATE-of UX-08 | STRETCH | B02 |
-| DEC-053 | Controls | Commander aim assist: snap Volley/Firebomb to the densest cluster in the tap radius | `src/ui/commander.js` | M | — | DUPLICATE-of CM-05 | STRETCH | B02 |
-| DEC-054 | Controls | Haptics intensity setting (Off/Light/Strong) | `src/ui/haptics.js`, `src/ui/screens.js` | S | DEC-013 | DUPLICATE-of UX-09 | STRETCH | B02 |
-| DEC-055 | Controls | Help overlay (H/?) lists current bindings generated from the keymap | `src/ui/play.js`, `src/ui/keys.js` | S | DEC-031 | NEW | STRETCH | B02 |
-| DEC-056 | Controls | Right-click cancels placement; middle-drag turns the 3D camera | `src/ui/play.js` | S | — | NEW | STRETCH | B02 |
-| DEC-057 | Controls | Test: with Large controls on, every in-run control is at least 44 px | `tests/phone.test.mjs` | S | — | NEW | STRETCH | B02 |
-| DEC-058 | Controls | Hold-to-repeat upgrade (touch long-press / key repeat), capped at affordable tiers | `src/ui/play.js` | S | DEC-031 | NEW | STRETCH | B02 |
-| DEC-059 | Controls | Warlord command groups 1–4 (long-press/Ctrl to save, tap chip to recall) | `src/ui/commander.js`, `src/game/commander.js` | M | DEC-031 | DUPLICATE-of WL-01 | STRETCH | B02 |
-| DEC-060 | Controls | Warlord attack-move (tap-hold destination) | `src/game/commander.js` | M | — | DUPLICATE-of WL-24 | STRETCH | B02 |
+| DEC-031 | Controls | `src/ui/keys.js`: central action→key map replaces the fixed switch at `play.js` onKey | `src/ui/keys.js`, `src/ui/play.js` | M | DEC-006 | NEW | MUST ✓ | B02 |
+| DEC-032 | Controls | Rebind screen in Settings › Controls with conflict detection; stored in `settings.keys` | `src/ui/keys.js`, `src/ui/screens.js` | M | DEC-031, DEC-013 | DUPLICATE-of CL-24 | MUST ✓ | B02 |
+| DEC-033 | Controls | Warrior keys (WASD, J, K, L, I, Q/E) use the same keymap and rebind screen | `src/ui/keys.js`, `src/ui/warrior.js` | S | DEC-032 | DUPLICATE-of WR-20 | MUST ✓ | B02 |
+| DEC-034 | Controls | Keyboard plot cursor: arrows move between plots, Enter builds, U upgrades, S sells | `src/ui/play.js`, `src/ui/keys.js` | L | DEC-031 | DUPLICATE-of CL-25 | MUST ✓ | B02 |
+| DEC-035 | Controls | Draw the plot cursor in 2D and 3D as a still ring (no pulse) | `src/game/render.js`, `src/game/render3d.js` | S | DEC-034 | NEW | MUST ✓ | B02 |
+| DEC-036 | Controls | Build menu: 1–9 pick a tower, Tab/Shift+Tab cycle, Enter places at the cursor | `src/ui/play.js` | S | DEC-034 | NEW | STRETCH ✓ | B02 |
+| DEC-037 | Controls | Keyboard hero fire: Tab targets nearest foe, Space fires, hold Space to charge | `src/ui/play.js`, `src/ui/keys.js` | M | DEC-031 | NEW | MUST ✓ | B02 |
+| DEC-038 | Controls | Boon, Draft and encounter modals: 1/2/3 select, Enter confirms | `src/ui/play.js` | S | DEC-031 | NEW | STRETCH ✓ | B02 |
+| DEC-039 | Controls | Every modal traps focus and returns it to the opener (extend `src/ui/focus.js`) | `src/ui/focus.js`, `src/ui/dom.js` | S | — | NEW | MUST ✓ | B02 |
+| DEC-040 | Controls | `src/ui/input.js`: Gamepad API polled in the run loop only while a run is active | `src/ui/input.js`, `src/ui/play.js` | L | DEC-031 | DUPLICATE-of CL-26 | MUST ✓ | B02 |
+| DEC-041 | Controls | Gamepad mapping: D-pad cursor, A build, X upgrade, Y sell, Start pause, LB/RB speed | `src/ui/input.js` | M | DEC-040, DEC-034 | DUPLICATE-of CL-26 | MUST ✓ | B02 |
+| DEC-042 | Controls | Gamepad navigates menus via DOM focus order (A = click, B = back) | `src/ui/input.js`, `src/ui/focus.js` | M | DEC-040 | NEW | STRETCH (deferred: the D-pad, A and B work in every dialog during a run; menus outside a run are not read (the pad is polled only in the run loop, by DEC-040)) | B02 |
+| DEC-043 | Controls | Gamepad in Warrior: left stick moves, right stick aims, triggers for skill and fury | `src/ui/input.js`, `src/ui/warrior.js` | M | DEC-040 | NEW | STRETCH (deferred: Warrior stick/aim on a pad needs camera tuning on real hardware; not done in B02) | B02 |
+| DEC-044 | Controls | Gamepad rumble via `vibrationActuator`, obeying the Vibration setting | `src/ui/input.js`, `src/ui/haptics.js` | S | DEC-040 | NEW | STRETCH ✓ | B02 |
+| DEC-045 | Controls | Button hints switch between touch, keyboard and gamepad glyphs by last input used | `src/ui/input.js`, `src/ui/play.js` | M | DEC-040 | NEW | STRETCH (deferred: glyph sets for three input kinds touch every HUD hint; not done in B02) | B02 |
+| DEC-046 | Controls | Gamepad disconnect mid-wave pauses the run with a calm banner | `src/ui/input.js`, `src/ui/play.js` | S | DEC-040 | NEW | STRETCH ✓ | B02 |
+| DEC-047 | Controls | Stick sensitivity and dead-zone sliders; left-handed layout toggle | `src/ui/warrior.js`, `src/ui/screens.js` | M | DEC-013 | DUPLICATE-of WR-17 | STRETCH (deferred: new Warrior input settings; not done in B02) | B02 |
+| DEC-048 | Controls | Warrior camera: recenter button, look-ahead toggle, high-camera option | `src/ui/warrior.js`, `src/game/render3d.js` | M | — | DUPLICATE-of WR-18 | STRETCH (deferred: Warrior camera options need 3D tuning on phones; not done in B02) | B02 |
+| DEC-049 | Controls | Test: default keymap equals the 1.69 fixed keys; rebinds persist; conflicts rejected | `tests/dec-input.test.mjs` | S | DEC-032 | NEW | MUST ✓ | B02 |
+| DEC-050 | Controls | Test: mocked `navigator.getGamepads` moves the cursor, builds and pauses | `tests/dec-input.test.mjs` | S | DEC-041 | NEW | MUST ✓ | B02 |
+| DEC-051 | Controls | Test: keyboard-only run (cursor, build, upgrade, sell, start wave) clears wave 3 headless | `tests/dec-input.test.mjs` | S | DEC-034 | NEW | MUST ✓ | B02 |
+| DEC-052 | Controls | One-handed portrait layout: HUD controls reachable by thumb | `src/ui/play.js`, `css/polish.css` | M | — | DUPLICATE-of UX-08 | STRETCH (deferred: a HUD re-layout needs phone testing on real devices; not done in B02) | B02 |
+| DEC-053 | Controls | Commander aim assist: snap Volley/Firebomb to the densest cluster in the tap radius | `src/ui/commander.js` | M | — | DUPLICATE-of CM-05 | STRETCH (deferred: Commander aim assist needs phone play-testing; not done in B02) | B02 |
+| DEC-054 | Controls | Haptics intensity setting (Off/Light/Strong) | `src/ui/haptics.js`, `src/ui/screens.js` | S | DEC-013 | DUPLICATE-of UX-09 | STRETCH (deferred: an intensity setting changes the haptics module for all events; not done in B02) | B02 |
+| DEC-055 | Controls | Help overlay (H/?) lists current bindings generated from the keymap | `src/ui/play.js`, `src/ui/keys.js` | S | DEC-031 | NEW | STRETCH ✓ | B02 |
+| DEC-056 | Controls | Right-click cancels placement; middle-drag turns the 3D camera | `src/ui/play.js` | S | — | NEW | STRETCH ✓ (already in 1.69; test added) | B02 |
+| DEC-057 | Controls | Test: with Large controls on, every in-run control is at least 44 px | `tests/phone.test.mjs` | S | — | NEW | STRETCH (deferred: needs a layout-measuring browser test of every in-run control; not done in B02) | B02 |
+| DEC-058 | Controls | Hold-to-repeat upgrade (touch long-press / key repeat), capped at affordable tiers | `src/ui/play.js` | S | DEC-031 | NEW | STRETCH (deferred: hold-to-repeat upgrade needs touch long-press tuning; not done in B02) | B02 |
+| DEC-059 | Controls | Warlord command groups 1–4 (long-press/Ctrl to save, tap chip to recall) | `src/ui/commander.js`, `src/game/commander.js` | M | DEC-031 | DUPLICATE-of WL-01 | STRETCH (deferred: Warlord command groups are Warlord-mode work; not done in B02) | B02 |
+| DEC-060 | Controls | Warlord attack-move (tap-hold destination) | `src/game/commander.js` | M | — | DUPLICATE-of WL-24 | STRETCH (deferred: Warlord attack-move is Warlord-mode work; not done in B02) | B02 |
 | DEC-061 | A11y | `src/ui/palette.js`: Okabe-Ito tokens for foe rings, damage text, wave strip, health bars | `src/ui/palette.js`, `src/game/render.js` | M | DEC-014 | DUPLICATE-of UX-01 | MUST | B03 |
 | DEC-062 | A11y | Pattern overlays (stripes, dots, cross-hatch) encode damage type and threat class, not colour alone | `src/ui/palette.js`, `src/game/render.js`, `src/ui/play.js` | M | DEC-061 | NEW | MUST | B03 |
 | DEC-063 | A11y | Placement ghost shows ✓/✕ glyph plus colour for valid/invalid plots | `src/game/render.js`, `src/game/render3d.js` | S | DEC-061 | NEW | STRETCH | B03 |
@@ -509,6 +509,7 @@ Each batch is shippable on its own and must leave `npm test` (and `npm run check
 - **Save-format impact:** Adds `settings.keys` (via the B01 migration path; defaults for old saves).
 - **Sim impact:** None.
 - **Server impact:** None.
+- **Status (v1.70.1):** shipped DEC-031–035, DEC-037, DEC-039–041, DEC-049–051 (all 12 MUST) and DEC-036, DEC-038, DEC-044, DEC-046, DEC-055, DEC-056 (STRETCH; DEC-056 was already in 1.69 and now has a test); DEC-042, 043, 045, 047, 048, 052, 053, 054, 057–060 deferred. Profile v2→v3 adds `settings.keys` (fixture `profile-1.70.0`). Sim unchanged (no balance change). For later batches: actions live in `ACTIONS` in `src/ui/keys.js` (add one there plus a `key.<id>` string in `src/ui/i18n.js`, and a `case` in `PlaySession.keyAction`); look keys up with `actionsFor(e, settings.keys, ctx)`, never `e.key`; game-side cursor actions are `runAction` in `src/ui/cursor.js`; pad intents arrive in `PlaySession.padIntent`; a dialog of choices marks its buttons `data-pick` for 1–9.
 
 ### B03 · Accessibility & readability
 

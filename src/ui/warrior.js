@@ -10,6 +10,7 @@ import { randomSeed } from '../core/rng.js';
 import { mapThumb } from './screens.js';
 import { CHAMP, CHAMP_IDS, CHAMP_CLASSES, champClass, masteryLevel, masteryXpFor, levelNeed, cleanChampClass } from '../game/champion.js';
 import { TROOPS } from '../data/balance.js';
+import { actionFor, keyName, keyBase, isTypingTarget } from './keys.js';
 
 // Pointer capture keeps a thumb's drag on its own control even when it slides off; some browsers throw for odd pointers.
 const capture = (el, id) => { try { el.setPointerCapture(id); } catch { /* not capturable */ } };
@@ -89,7 +90,7 @@ export class WarriorControls {
     this.s = session;
     this.stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
     this.look = { id: null, x: 0, t: 0, moved: false };
-    this.keys = new Set();
+    this.keys = new Map();   // held key (without modifiers) → its warrior action (v1.70.1: through the keymap)
     this.lastLook = -9999; this.tapAtk = 0; this.cache = {}; this.born = performance.now();
     const L = session.p.local || {}, fresh = (L.warrior?.runs || 0) + (L.warassault?.runs || 0) < 2;   // first fights: two coach bubbles
     const C = this.c.cls;
@@ -178,19 +179,19 @@ export class WarriorControls {
     }, o);
     const lookEnd = (e) => { if (e.pointerId !== this.look.id) return; this.look.id = null; if (!this.look.moved && performance.now() - this.look.t < 300) this.tapAtk = 0.18; };
     E.lookZone.addEventListener('pointerup', lookEnd, o); E.lookZone.addEventListener('pointercancel', lookEnd, o);
-    // keyboard: caught before the battle's own keys, so WASD and the arrows never build or turn the view
-    const KEYS = { w: 1, a: 1, s: 1, d: 1, arrowup: 1, arrowdown: 1, arrowleft: 1, arrowright: 1, ' ': 1, j: 1, k: 1, l: 1, shift: 1, i: 1, q: 1, e: 1 };
+    // keyboard: caught before the battle's own keys, so WASD and the arrows never build or turn the view. The keys come from
+    // the keymap's Warrior section (src/ui/keys.js), so they can be rebound in Settings › Controls (v1.70.1, DEC-033).
     window.addEventListener('keydown', (e) => {
-      if (!this.on || document.querySelector('.modal-back') || /input|textarea/i.test(e.target?.tagName || '')) return;
-      const k = e.key.toLowerCase();
-      if (!KEYS[k]) return;
+      if (!this.on || document.querySelector('.modal-back') || isTypingTarget(e.target)) return;
+      const a = actionFor(e, this.s.p.settings?.keys, 'warrior');
+      if (!a) return;
       e.preventDefault(); e.stopImmediatePropagation();
       if (e.repeat) return;
-      this.keys.add(k); audio.init();
-      if (k === 'k') this.press('skill'); else if (k === 'l' || k === 'shift') this.press('dodge'); else if (k === 'i') this.press('fury');
-      else if (k === 'q') this.s.renderer.chaseBy?.(0.35); else if (k === 'e') this.s.renderer.chaseBy?.(-0.35);
+      this.keys.set(keyBase(keyName(e)), a); audio.init();
+      if (a === 'wSkill') this.press('skill'); else if (a === 'wDodge') this.press('dodge'); else if (a === 'wFury') this.press('fury');
+      else if (a === 'wTurnLeft') this.s.renderer.chaseBy?.(0.35); else if (a === 'wTurnRight') this.s.renderer.chaseBy?.(-0.35);
     }, { capture: true, signal: ac.signal });
-    window.addEventListener('keyup', (e) => { this.keys.delete(e.key.toLowerCase()); }, { capture: true, signal: ac.signal });
+    window.addEventListener('keyup', (e) => { this.keys.delete(keyBase(keyName(e))); }, { capture: true, signal: ac.signal });
     window.addEventListener('blur', () => { this.keys.clear(); this.atkHeld = false; }, o);
   }
   stickR() { return Math.max(38, Math.min(64, Math.min(this.s.wrap.clientWidth, this.s.wrap.clientHeight) * 0.13)); }
@@ -217,9 +218,9 @@ export class WarriorControls {
   // down (re-taken whenever the thumb lifts or the camera is turned by hand): hold the stick and you run straight, whatever the view does.
   moveVector() {
     let sx = this.stick.x, sy = this.stick.y;
-    const K = this.keys;
-    if (K.has('a') || K.has('arrowleft')) sx -= 1; if (K.has('d') || K.has('arrowright')) sx += 1;
-    if (K.has('w') || K.has('arrowup')) sy += 1; if (K.has('s') || K.has('arrowdown')) sy -= 1;
+    const K = new Set(this.keys.values());
+    if (K.has('wLeft')) sx -= 1; if (K.has('wRight')) sx += 1;
+    if (K.has('wUp')) sy += 1; if (K.has('wDown')) sy -= 1;
     const m = Math.hypot(sx, sy);
     if (m < 0.08) { this.frameYaw = null; return { x: 0, y: 0, m: 0 }; }
     if (m > 1) { sx /= m; sy /= m; }
@@ -241,7 +242,7 @@ export class WarriorControls {
     if (this.tapAtk > 0) this.tapAtk -= dt;
     const assist = this.assist;
     if (this.el.coach.length && performance.now() - this.born > 9000) { this.coachDone(0); this.coachDone(1); }   // the first-fight hints do not linger
-    c.input.attack = !!(this.atkHeld || this.tapAtk > 0 || this.keys.has(' ') || this.keys.has('j') || (assist && c.lock && !c.dead));   // assist: anything in reach is struck without a thumb on ⚔
+    c.input.attack = !!(this.atkHeld || this.tapAtk > 0 || [...this.keys.values()].includes('wAttack') || (assist && c.lock && !c.dead));   // assist: anything in reach is struck without a thumb on ⚔
     if (this.clsId !== c.id) this.rebuild();
     const r = this.s.renderer, since = performance.now() - this.lastLook;
     if (r.chaseOn && r.chase && !c.dead) {

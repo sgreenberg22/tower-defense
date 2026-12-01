@@ -20,13 +20,22 @@ const PATTERNS = {
 };
 
 export function setHaptics(on) { enabled = !!on; }
+// v1.70.1 (DEC-044): a controller in use rumbles with the same events. The battle sets the hook while a pad is connected.
+let rumbleHook = null;
+export function setRumble(fn) { rumbleHook = typeof fn === 'function' ? fn : null; }
 
 // `kind` is a name from PATTERNS (or a raw pattern). `gap` keeps rapid events (leaks, hits) from merging into a long rattle.
 export function buzz(kind, gap = 0) {
-  if (!enabled || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
+  if (!enabled) return false;
+  const vib = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  if (!vib && !rumbleHook) return false;
   const now = Date.now();
   if (gap && now - last < gap) return false;
   last = now;
+  if (rumbleHook && typeof kind === 'string') { try { rumbleHook(kind); } catch { /* a pad that cannot rumble */ } }
+  if (!vib) return false;
+  // a controller press is not a user gesture: before the first tap or key, the browser refuses (and logs) a vibrate call
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
   try { return navigator.vibrate(PATTERNS[kind] ?? kind); } catch { return false; }
 }
 
