@@ -166,8 +166,10 @@ test('server: runs fill the decrees and lay stones; Renown can be given; the War
   assert.equal(r.data.accepted, true, r.data.reason);
   const realm = (await call(onRequest, env, 'GET', 'realm', { token: a.token })).data;
   assert.equal(realm.decrees.list.length, 3);
-  assert.equal(realm.decrees.list[0].progress, 120, 'the warlord decree counts the favoured foes');
-  assert.equal(realm.decrees.list[0].mine, 120);
+  // Expected = every favoured foe in the run (the week's warlord may also favour the wyverns or grunts used as filler)
+  const fav = Object.entries(fk).filter(([id]) => decrees[0].favor.includes(id)).reduce((s, [, n]) => s + n, 0);
+  assert.equal(realm.decrees.list[0].progress, fav, 'the warlord decree counts the favoured foes');
+  assert.equal(realm.decrees.list[0].mine, fav);
   assert.equal(realm.wonder.stones, wonderStones(23));
   assert.equal(realm.wonder.mine, wonderStones(23));
   // Give Renown: the first Wonder needs a few thousand stones
