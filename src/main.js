@@ -1,7 +1,7 @@
 // App controller: screens, runs, settings, online sync.
 import { touchStreak, ensureQuests } from './meta/quests.js';
 import { rallyStandard } from './meta/campaign.js';
-import { loadProfile, saveProfile, loadRun, clearRun, runSlot, recordRun, runBonus, checkAchievements, loadoutFor, isMapUnlocked, isSquire, SQUIRE } from './meta/profile.js';
+import { loadProfile, saveProfile, loadRun, clearRun, onRunDiscarded, runSlot, recordRun, runBonus, checkAchievements, loadoutFor, isMapUnlocked, isSquire, SQUIRE } from './meta/profile.js';
 import { MAPS, MAP_ORDER } from './game/maps.js';
 import { Api, decodeChallenge } from './net/api.js';
 import { audio } from './game/audio.js';
@@ -40,6 +40,7 @@ import { ensureSeason } from './meta/season.js';
 import { setAwake } from './ui/wakelock.js';
 import { watchInstall } from './ui/install.js';
 import { seasonScreen, announceRollover } from './ui/season.js';
+import { t } from './ui/i18n.js';
 
 class App {
   // Which screen is up. Mirrored onto <body data-where> so CSS and nozoom.js can tell a run (page zoom locked) from the menus (zoom allowed).
@@ -67,7 +68,9 @@ class App {
   }
 
   constructor() {
-    this.profile = loadProfile();
+    // A run saved by a newer release (a rolled-back deploy, an old cached copy) is cleared with one calm note (DEC-003).
+    onRunDiscarded(() => toast(t('run.discarded'), { key: 'run-future', ms: 5000 }));
+    this.profile = loadProfile(window);   // first run: Reduced motion follows the device's setting (DEC-015)
     this.api = new Api(this.profile);
     this.session = null;
     this.clan = null; this.siege = null; this.front = null; this.chronicle = null; this.rival = null; this.inboxCount = 0; this.realm = null;

@@ -1,0 +1,224 @@
+{
+ "seed": "fixture-run",
+ "mapId": "meadow",
+ "mode": "normal",
+ "level": null,
+ "hero": false,
+ "points": 0,
+ "draft": null,
+ "autoSpent": null,
+ "modifiers": [],
+ "ascension": 0,
+ "portrait": false,
+ "wave": 8,
+ "start": 1,
+ "gold": 261,
+ "score": 2544,
+ "castle": {
+  "hp": 120,
+  "maxHp": 120
+ },
+ "wall": {
+  "hp": 180,
+  "maxHp": 180
+ },
+ "boons": {
+  "valorous": 1,
+  "explosive": 1
+ },
+ "boonOffer": null,
+ "rerolls": 0,
+ "secondWind": false,
+ "repairKits": 0,
+ "weapon": {
+  "id": "longbow",
+  "lv": {
+   "dmg": 0,
+   "reload": 0,
+   "ammo": 0,
+   "crit": 0
+  }
+ },
+ "claimed": [
+  58,
+  51,
+  60,
+  101,
+  104,
+  18
+ ],
+ "claims": 0,
+ "abilities": {
+  "volley": {
+   "cd": 0,
+   "max": 0
+  },
+  "oil": {
+   "cd": 0,
+   "max": 0
+  }
+ },
+ "loadout": [
+  "volley",
+  "oil"
+ ],
+ "stats": {
+  "kills": 100,
+  "heroKills": 0,
+  "shots": 0,
+  "hits": 0,
+  "headshots": 0,
+  "killsByType": {
+   "grunt": 52,
+   "runner": 23,
+   "shield": 18,
+   "archer": 7
+  },
+  "killsByTower": {
+   "archer": 55,
+   "cannon": 4,
+   "mage": 12
+  },
+  "dmgByTower": {
+   "archer": 3313.9993300000024,
+   "cannon": 292.35656777831724,
+   "mage": 934.6941936000001
+  },
+  "builtByTower": {
+   "archer": 2,
+   "cannon": 1,
+   "flak": 1,
+   "mage": 1
+  },
+  "artUses": {},
+  "heroDmg": 0,
+  "maxMastery": 0,
+  "goldEarned": 731,
+  "goldSpent": 690,
+  "leaks": 0,
+  "towersBuilt": 5,
+  "bossKills": 0,
+  "flawless": 7,
+  "flawlessStreak": 7,
+  "maxFlawlessStreak": 7,
+  "maxCombo": 0,
+  "peakGold": 261,
+  "specs": [],
+  "mintGold": 0,
+  "maxTowers": 5,
+  "bossDmg": 0,
+  "repairs": 0,
+  "earlyCalls": 6,
+  "boonsTaken": 2,
+  "time": 148.16666666667672,
+  "wavesCleared": 7,
+  "gems": 0,
+  "troopKills": 29,
+  "troopDmg": 3296.7718311212793,
+  "troopsTrained": 7,
+  "troopsLost": 0,
+  "valorEarned": 55.693999999999946,
+  "maxTroopRank": 1,
+  "musterRecruits": 1,
+  "waveMark": {
+   "kills": 72,
+   "leaks": 0,
+   "gold": 557,
+   "time": 114.31666666666146
+  },
+  "commended": 7
+ },
+ "rng": -196900408,
+ "started": true,
+ "clock": 148.16666666667672,
+ "stage": 1,
+ "mapSeed": "fixture-run",
+ "challenge": null,
+ "scout": null,
+ "tutorial": false,
+ "march": null,
+ "vanguard": false,
+ "towers": [
+  {
+   "type": "archer",
+   "x": 3,
+   "y": 3,
+   "tier": 3,
+   "spec": null,
+   "invested": 150,
+   "hp": 100.82162557149786,
+   "targetMode": "first",
+   "ruined": false,
+   "kills": 53,
+   "dmg": 3226.7852500000013,
+   "ally": null,
+   "allyWaves": 0,
+   "mastery": 0
+  },
+  {
+   "type": "cannon",
+   "x": 10,
+   "y": 3,
+   "tier": 1,
+   "spec": null,
+   "invested": 80,
+   "hp": 140,
+   "targetMode": "first",
+   "ruined": false,
+   "kills": 4,
+   "dmg": 292.35656777831724,
+   "ally": null,
+   "allyWaves": 0,
+   "mastery": 0
+  },
+  {
+   "type": "archer",
+   "x": 12,
+   "y": 3,
+   "tier": 2,
+   "spec": null,
+   "invested": 90,
+   "hp": 130,
+   "targetMode": "first",
+   "ruined": false,
+   "kills": 2,
+   "dmg": 87.21407999999998,
+   "ally": null,
+   "allyWaves": 0,
+   "mastery": 0
+  },
+  {
+   "type": "flak",
+   "x": 5,
+   "y": 6,
+   "tier": 1,
+   "spec": null,
+   "invested": 85,
+   "hp": 110,
+   "targetMode": "first",
+   "ruined": false,
+   "kills": 0,
+   "dmg": 0,
+   "ally": null,
+   "allyWaves": 0,
+   "mastery": 0
+  },
+  {
+   "type": "mage",
+   "x": 8,
+   "y": 6,
+   "tier": 1,
+   "spec": null,
+   "invested": 100,
+   "hp": 90,
+   "targetMode": "first",
+   "ruined": false,
+   "kills": 12,
+   "dmg": 934.6941936000001,
+   "ally": null,
+   "allyWaves": 0,
+   "mastery": 0
+  }
+ ],
+ "savedAt": 1764547200000
+}

@@ -175,3 +175,74 @@ test('v1.8.1 crit boons: Vital Strikes, Gilded Crits, Executioner, Killer Instin
   const c0 = g.computeStats(tw).critMult; g.boons.killer = 2;
   assert.ok(g.computeStats(tw).critMult > c0, 'killer instinct');
 });
+
+// ---------- v1.70 · DEC-019: the content contract ----------
+// Every tower, foe and boss has a name, a description, a 2D sprite, a 3D look (or a stated fallback) and a Codex entry.
+// A new December tower or foe that misses any of these fails here before it can reach a player.
+import { readFileSync } from 'node:fs';
+import * as THREE from '../vendor/three.module.min.js';
+import { TOWERS, TOWER_ORDER } from '../src/data/balance.js';
+import { codexEntries } from '../src/meta/codex.js';
+import { drawEnemySprite } from '../src/game/sprites.js';
+import { Renderer } from '../src/game/render.js';
+import { makeKit, buildTowerModel } from '../src/game/models3d.js';
+import { makeUnits } from '../src/game/units3d.js';
+
+// A canvas context that accepts every call and counts the ones that put paint down.
+function paintCounter() {
+  const st = { paint: 0 };
+  const PAINT = new Set(['fill', 'stroke', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'drawImage']);
+  const ctx = new Proxy({}, {
+    get(o, k) {
+      if (k in o) return o[k];
+      if (k === 'measureText') return () => ({ width: 10 });
+      return (...a) => { if (PAINT.has(k)) st.paint++; return ctx; };
+    },
+    set(o, k, v) { o[k] = v; return true; },
+  });
+  ctx.addColorStop = () => {};
+  return { ctx, st };
+}
+const quietly = (fn) => { const w = console.warn; console.warn = () => {}; try { return fn(); } finally { console.warn = w; } };
+
+test('content contract: every tower has a name, description, 2D sprite, 3D model or fallback and a Codex entry', () => {
+  const render = readFileSync(new URL('../src/game/render.js', import.meta.url), 'utf8');
+  const draw = render.slice(render.indexOf('  drawTower(t, game) {'));
+  const codex = new Map(codexEntries('towers').map((e) => [e.id, e]));
+  const kit = makeKit(THREE);
+  assert.deepEqual([...TOWER_ORDER].sort(), Object.keys(TOWERS).sort(), 'TOWER_ORDER lists every tower');
+  for (const id of TOWER_ORDER) {
+    const d = TOWERS[id];
+    assert.ok(d.name && d.name.length > 2, `${id}: name`); assert.ok(d.desc && d.desc.length > 10, `${id}: description`);
+    // 2D: traps share the plate drawing; every other tower has its own case in drawTower, and drawing it paints
+    if (!d.trap) assert.ok(draw.includes(`case '${id}'`), `${id}: has its own 2D drawing in Renderer.drawTower`);
+    const { ctx, st } = paintCounter();
+    const r = Object.assign(Object.create(Renderer.prototype), { ctx, ts: 40, time: 1, cosmetics: { towerSkin: 'classic' } });
+    r.drawTower({ type: id, cx: 2, cy: 2, tier: 3, aim: -1, recoil: 0, soldiers: [], ghost: true, hp: 1, maxHp: 1 }, null);
+    assert.ok(st.paint >= 4, `${id}: the 2D sprite paints (${st.paint})`);
+    // 3D: a model, or (traps) the 2D drawing laid on the 3D ground
+    if (d.trap) assert.match(readFileSync(new URL('../src/game/render3d.js', import.meta.url), 'utf8'), /if \(TOWERS\[t\.type\]\.trap\) this\.drawTower\(t, game\)/, 'traps fall back to the 2D plate in 3D');
+    else { const m = quietly(() => buildTowerModel(kit, id, ['#9a9a9a', '#7a7a7a', '#555'])); assert.ok(m && m.root, `${id}: a 3D model`); }
+    const e = codex.get(id);
+    assert.ok(e && e.name === d.name && e.blurb && e.facts.length, `${id}: Codex entry`);
+  }
+});
+
+test('content contract: every foe and boss has a name, description, 2D sprite, 3D figure and a Codex entry', () => {
+  const kit = makeKit(THREE), U = makeUnits(kit);
+  const foes = new Map(codexEntries('foes').map((e) => [e.id, e]));
+  const bosses = new Map(codexEntries('bosses').map((e) => [e.id, e]));
+  const sprite = (e) => { const { ctx, st } = paintCounter(); drawEnemySprite(ctx, e, 20, e.color || '#888', { t: 1, walk: 0.3, hit: 0, face: 1 }); return st.paint; };
+  for (const [id, d] of Object.entries(ENEMIES)) {
+    assert.ok(d.name && d.name.length > 2, `${id}: name`); assert.ok(d.desc && d.desc.length > 10, `${id}: description`);
+    assert.ok(sprite({ type: id, color: d.color, gear: 0, hp: 1, maxHp: 1 }) >= 3, `${id}: 2D sprite paints`);
+    assert.ok(quietly(() => U.enemy({ type: id, color: d.color || '#888', gear: 0 })), `${id}: 3D figure`);
+    assert.ok(foes.get(id)?.name === d.name && foes.get(id).blurb, `${id}: Codex entry`);
+  }
+  for (const b of BOSSES) {
+    assert.ok(b.name && b.name.length > 2, `${b.id}: name`); assert.ok((b.desc || BOSS_DESC[b.id] || '').length > 10, `${b.id}: description`);
+    assert.ok(sprite({ type: 'boss', boss: b.id, color: b.color, gear: 0, hp: 1, maxHp: 1 }) >= 3, `${b.id}: 2D sprite paints`);
+    assert.ok(quietly(() => U.enemy({ type: 'boss', boss: b.id, color: b.color || '#888', gear: 0 })), `${b.id}: 3D figure`);
+    assert.ok(bosses.get(b.id)?.name === b.name && bosses.get(b.id).blurb, `${b.id}: Codex entry`);
+  }
+});

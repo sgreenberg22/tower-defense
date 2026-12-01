@@ -394,3 +394,20 @@ test('server: Hero Mode feeds the Realm but no board; the Daily Siege ranks on t
   assert.equal((await lb('siege')).rows[0].value, 1650, 'only today\'s siege seed counts');
   assert.equal((await lb('wave')).rows.length, 0);
 });
+
+// ---------- v1.70 · DEC-028: docs/MODES.md lists every mode ----------
+import { ALL_MODES, CLASSIC_MODES, LOCAL_MODES } from '../src/game/modes.js';
+import { readFileSync as readDoc } from 'node:fs';
+test('docs/MODES.md has a row (board, seed rule, validation) for every mode id, and no row for a mode that is gone', () => {
+  const doc = readDoc(new URL('../docs/MODES.md', import.meta.url), 'utf8');
+  const rows = [...doc.matchAll(/^\| `([a-z_]+)` \|([^\n]*)$/gm)].map((m) => ({ id: m[1], cells: m[2].split(' | ').map((c) => c.replace(/\|$/, '').trim()) }));
+  const ids = rows.map((r) => r.id);
+  assert.equal(new Set(ALL_MODES).size, ALL_MODES.length, 'mode ids are unique across the lists');
+  assert.deepEqual(ALL_MODES, [...CLASSIC_MODES, ...MODE_IDS, ...LOCAL_MODES]);
+  for (const id of ALL_MODES) assert.ok(ids.includes(id), `docs/MODES.md is missing mode "${id}"`);
+  for (const id of ids) assert.ok(ALL_MODES.includes(id), `docs/MODES.md documents "${id}", which is not a mode`);
+  assert.equal(ids.length, new Set(ids).size, 'one row per mode');
+  for (const r of rows) { assert.equal(r.cells.length, 3, `${r.id}: board, seed and validation`); for (const c of r.cells) assert.ok(c.length > 3, `${r.id}: empty cell`); }
+  // every board id the server accepts is named somewhere in the doc
+  for (const b of ['wave', 'score', 'daily', 'siege', 'raid', 'bossrush', 'hero', 'ascend', 'warfront', 'gauntlet', 'endurance', 'laststand', 'sprint', 'sprint_recruit', 'sprint_veteran', 'sprint_legend']) assert.match(doc, new RegExp('`' + b + '`'), b);
+});

@@ -12,6 +12,7 @@ import { CASTLE_SKINS, TOWER_SKINS, heroLook } from './render.js';
 import { makeUnits } from './units3d.js';
 import { makeKit, buildTowerModel, tickTowerModel, buildCastle, tickCastle, buildParapet } from './models3d.js';
 import { Fx3D } from './fx3d.js';
+import { qualityCaps } from './quality.js';
 import { Weather3D } from './weather3d.js';
 import { TOWERS, TROOPS } from '../data/balance.js';
 import { T } from './maps.js';
@@ -175,10 +176,12 @@ export class Renderer3D extends Renderer {
   // Low-power mode for devices that cannot keep up: no shadow maps, 1x resolution, no grass tufts, lighter weather.
   setLowPower(on, game) {
     this.lowPower = !!on;
-    this.R.shadowMap.enabled = !on && this.quality !== 'low' && !this.reduced; this.sun.castShadow = this.R.shadowMap.enabled;
+    this.R.shadowMap.enabled = this.caps.shadows; this.sun.castShadow = this.R.shadowMap.enabled;
     if (this.world) this.world.traverse((o) => { if (o.userData.detail) o.visible = !on; });
     this._size = '';
   }
+  // What the Graphics setting allows right now (src/game/quality.js). New 3D extras check this.caps.decExtras.
+  get caps() { return qualityCaps(this.quality, { reduced: this.reduced, lowPower: this.lowPower }); }
   setTilt(i, game) { this.tiltIdx = Math.max(0, Math.min(TILTS.length - 1, i | 0)); if (game) this.fit(game); }
 
   // ---------- sizing ----------
@@ -505,7 +508,7 @@ export class Renderer3D extends Renderer {
     // sun and shadows
     const cx = cols / 2, cz = rows / 2, R = Math.hypot(cols, rows) / 2 + 3;
     this.sun.position.set(cx - 12, 24, cz + 9); this.sun.target.position.set(cx, 0, cz);
-    const shOn = this.quality !== 'low' && !this.reduced && !this.lowPower;
+    const shOn = this.caps.shadows;   // Full only: Light and Balanced never draw shadow maps
     this.R.shadowMap.enabled = shOn; this.sun.castShadow = shOn;
     const sc = this.sun.shadow.camera; sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = 80; sc.updateProjectionMatrix();
     const sm = this.quality === 'high' && this.w > 900 ? 2048 : 1024; this.sun.shadow.mapSize.set(sm, sm); this.sun.shadow.bias = -0.0008; this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
@@ -620,7 +623,8 @@ export class Renderer3D extends Renderer {
     this.syncUnits(game);
     // 3D weather runs on phones too (the flat screen tint is what small screens skip); Reduced motion turns it off
     if (!this.reduced) {
-      this.weather.update(game, dt, this.quality === 'low' || this.lowPower ? 'low' : this.w < 700 ? 'med' : this.quality);
+      // the fog and light of the weather show on every setting; its particles only on Full
+      this.weather.update(game, dt, !this.caps.weatherFx ? 'off' : this.lowPower ? 'low' : this.w < 700 ? 'med' : 'high');
       const A = this.weather.atmosphere(), F = this.fogBase;
       if (F) {
         this.scene.fog.near = F.near * A.fog; this.scene.fog.far = Math.max(F.near * A.fog + 6, F.far * A.fog);

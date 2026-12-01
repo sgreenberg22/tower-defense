@@ -355,6 +355,12 @@ p { margin: .3rem 0 .6rem; line-height: 1.45; }
 .ladder .lrow.locked .who { color: var(--muted); }
 .tabs { display: flex; gap: .35rem; flex-wrap: wrap; margin-bottom: .8rem; }
 .tabs button[aria-selected="true"] { --bg: var(--gold); --fg: var(--ink); --lip: var(--gold-deep); }
+/* v1.70 settings tabs: every tab stays in view; on a phone they share two even rows */
+.settings-tabs .btn { flex: 1 1 auto; }
+@media (max-width: 520px) { .settings-tabs { display: grid; grid-template-columns: repeat(6, 1fr); } .settings-tabs .btn { grid-column: span 2; padding-inline: .4rem; } .settings-tabs .btn:nth-child(n+4) { grid-column: span 3; } }
+.settings-panel { display: grid; gap: .5rem; align-content: start; min-height: 14rem; }
+.settings-panel:focus { outline: none; }
+.seg-hint { display: block; margin-top: .25rem; }
 .empty { text-align: center; color: var(--muted); padding: 1.2rem; }
 input[type="text"], input[type="search"], textarea, select { font: 600 max(16px, 1rem) var(--font); padding: .55rem .7rem; border-radius: 10px; border: 2px solid var(--ink); background: #120e0b; color: var(--text); min-height: 44px; }
 textarea { width: 100%; min-height: 90px; }
