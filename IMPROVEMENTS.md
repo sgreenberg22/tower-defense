@@ -1,7 +1,7 @@
 # IMPROVEMENTS
 
 Progress on the improvement list. `[x]` shipped, `[=]` already in the game (checked in the code), `[ ]` not done yet (with the reason where there is one).
-**Shipped: 121 · already present: 41 · open: 215**
+**Shipped: 124 · already present: 41 · open: 212**
 
 
 
@@ -408,7 +408,7 @@ Progress on the improvement list. `[x]` shipped, `[=]` already in the game (chec
 - [ ] UX-16 Newcomer home: a single "Continue" button, a single "New run" and a "More" chip (isNewcomer exists; test the flow on phone).
 - [ ] UX-17 Error toasts for failed network calls with a retry (there is a 404 on `/api/health` in static mode, handle it silently and say "offline" once).
 - [ ] UX-18 Loading skeletons for the Keep and the boards, calm and static.
-- [ ] UX-19 Language: pull every user-visible string through one `t()` helper without translating yet, so a later i18n is cheap (no i18n today). Do not change visible text.
+- [ ] UX-19 Language: pull every user-visible string through one `t()` helper without translating yet, so a later i18n is cheap (no i18n today). Do not change visible text. — DEC-030 (partly): t() in src/ui/i18n.js; new 1.70 strings use it, older screens move over as they are touched
 - [ ] UX-20 Screenshot/share image of the summary (canvas to PNG) with a download button (there is no screenshot feature today).
 - [x] UX-21 Update banner: when a new version is deployed, a calm "Reload for the new version" note, never reloading mid-run. — Calm update note, never mid-run
 - [x] UX-22 Offline: a service worker that caches the static shell and assets so the game opens without a network (the README says offline-first for progress; make the shell offline too). Test cache invalidation on VERSION bump. — Service worker caches the shell, versioned
@@ -428,7 +428,7 @@ Progress on the improvement list. `[x]` shipped, `[=]` already in the game (chec
 - [ ] TX-08 Lazy-load 3D modules (`render3d.js`, `models3d.js`, `units3d.js`, `fx3d.js`) only when a 3D mode starts; check the home screen's load.
 - [ ] TX-09 Preload critical fonts, and make the Google Fonts failure silent with a system-font fallback (already offline-safe; verify it does not flash).
 - [ ] TX-10 Determinism test: every mode (`Game`, `AssaultGame`, `Champion`, `Commander`, Dominion battles) replays identically from a seed and an input log.
-- [ ] TX-11 Save-schema version number with migration functions and tests for each prior version. (S)
+- [x] TX-11 Save-schema version number with migration functions and tests for each prior version. (S) — DEC-001…005: src/core/migrate.js, profile v2, run saves carry v, fixtures from 1.60/1.66/1.69.2
 - [x] TX-12 Content integrity test: every id referenced in `balance.js` tables (towers, enemies, bosses, boons, perks, orders, techs, wonders, achievements) resolves, with a message naming the broken reference. — Content integrity test
 - [ ] TX-13 Source-contract tests for every new UI string that carries an aria-label.
 - [x] TX-14 Lint rule (a test) forbidding `Math.random` in engine code (determinism). — No Math.random in engine test, two calls fixed
@@ -436,8 +436,8 @@ Progress on the improvement list. `[x]` shipped, `[=]` already in the game (chec
 - [ ] TX-16 A tiny local telemetry-free "debug panel" (long-press the version) showing seed, wave, fps, and the last 20 events, to make bug reports reproducible.
 - [ ] TX-17 Server: rate limits and validation for any new endpoint, tests in `api.smoke.mjs`.
 - [ ] TX-18 Admin: a view of the new boards and counts (if the admin panel lists boards).
-- [ ] TX-19 Docs: a `docs/MODES.md` listing every mode, its board id, its seed rule and its validation, kept in sync by a test that fails when a mode id has no entry.
-- [ ] TX-20 Docs: a CONTRIBUTING-style note in README on adding a mode, a tower, a foe, with the file list.
+- [x] TX-19 Docs: a `docs/MODES.md` listing every mode, its board id, its seed rule and its validation, kept in sync by a test that fails when a mode id has no entry. — DEC-028: docs/MODES.md, checked in tests/modes.test.mjs
+- [x] TX-20 Docs: a CONTRIBUTING-style note in README on adding a mode, a tower, a foe, with the file list. — DEC-029: README "Adding a mode, a tower or a foe"
 
 ## V169 · Not on the original list (v1.69.0)
 

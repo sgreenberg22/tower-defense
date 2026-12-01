@@ -51,36 +51,36 @@ Do not rebuild these. December entries extend them where noted.
 
 | ID | Theme | Description | Files (likely) | Size | Deps | Status | Tier | Batch |
 |---|---|---|---|---|---|---|---|---|
-| DEC-001 | Foundation | Save-schema versioning: `src/core/migrate.js` with ordered `v→v+1` steps; profile goes v1→v2 | `src/core/migrate.js`, `src/meta/profile.js`, `tests/dec-migrate.test.mjs` | L | — | DUPLICATE-of TX-11 | MUST | B01 |
-| DEC-002 | Foundation | Fold the ad-hoc `loadProfile` patches (War Banner→Artillery, default cosmetics) into migration step 1→2 | `src/core/migrate.js`, `src/meta/profile.js` | M | DEC-001 | NEW | MUST | B01 |
-| DEC-003 | Foundation | Run saves (`bastion.run.v1` and slots) carry `v`; unknown future versions are discarded with one calm toast | `src/meta/profile.js`, `src/core/migrate.js`, `src/main.js` | M | DEC-001 | NEW | MUST | B01 |
-| DEC-004 | Foundation | Old-save fixtures: profiles and run saves captured from 1.60, 1.66 and 1.69.2 shapes | `tests/fixtures/`, `tests/dec-migrate.test.mjs` | S | DEC-001 | NEW | MUST | B01 |
-| DEC-005 | Foundation | Test: every fixture loads, migrates, round-trips save→load unchanged, and a corrupt save falls back to defaults | `tests/dec-migrate.test.mjs` | S | DEC-004 | NEW | MUST | B01 |
-| DEC-006 | Foundation | Settings schema table (key, type, default, min/max) replaces the inline defaults; values clamped on load | `src/meta/profile.js` | M | DEC-001 | NEW | MUST | B01 |
-| DEC-007 | Foundation | Test: out-of-range or unknown settings clamp to defaults; v1 saves gain every new December setting | `tests/dec-settings.test.mjs` | S | DEC-006 | NEW | MUST | B01 |
-| DEC-008 | Foundation | `rng.js`: `Rng.fork(label)` gives independent deterministic sub-streams (mapgen, factions, shop, floods) | `src/core/rng.js`, `tests/dec-rng.test.mjs` | S | — | NEW | MUST | B01 |
-| DEC-009 | Foundation | `rng.js`: `int(lo,hi)`, `weighted(list)`, `shuffle(arr)` helpers on `Rng` with unit tests | `src/core/rng.js`, `tests/dec-rng.test.mjs` | S | — | NEW | MUST | B01 |
-| DEC-010 | Foundation | Determinism test: same seed+label gives an identical 10k-draw sequence; forks do not disturb the parent stream | `tests/dec-rng.test.mjs` | S | DEC-008 | NEW | MUST | B01 |
-| DEC-011 | Foundation | Grep-test: no `Math.random` in sim code paths of `src/game/engine.js`/`waves.js`/`modes.js` (presentation whitelist) | `tests/dec-rng.test.mjs`, `src/game/engine.js` | M | DEC-010 | NEW | MUST | B01 |
-| DEC-012 | Foundation | `rng.js`: 8-char Crockford base32 short codes with a check char for seeds and generated maps | `src/core/rng.js`, `tests/dec-rng.test.mjs` | S | — | NEW | MUST | B01 |
-| DEC-013 | Foundation | Settings modal split into tabs: Sound, Display, Controls, Accessibility, Account (touch + keyboard tabs) | `src/ui/screens.js`, `css/style.css` | M | DEC-006 | NEW | MUST | B01 |
-| DEC-014 | Foundation | Accessibility tab gathers existing toggles (Reduced motion, Colorblind, Large controls, Screen shake) | `src/ui/screens.js` | S | DEC-013 | NEW | MUST | B01 |
-| DEC-015 | Foundation | First run only: default Reduced motion from `prefers-reduced-motion`; never overrides a saved choice | `src/meta/profile.js`, `src/main.js` | S | DEC-006 | NEW | MUST | B01 |
-| DEC-016 | Foundation | Graphics setting gains three steps (Light, Balanced, Full); all new 3D extras gate on Full | `src/ui/screens.js`, `src/game/render3d.js`, `src/meta/profile.js` | M | DEC-006 | NEW | MUST | B01 |
-| DEC-017 | Foundation | Test: Light/Balanced never enable shadows, weather particles or December 3D extras | `tests/dec-quality.test.mjs` | S | DEC-016 | NEW | MUST | B01 |
-| DEC-018 | Foundation | `DEC_FLAGS` feature-flag table in `balance.js` so unfinished December content ships dark | `src/data/balance.js` | S | — | NEW | MUST | B01 |
-| DEC-019 | Foundation | Content contract test: every tower/foe/boss id has name, desc, 2D sprite, 3D fallback and codex entry | `tests/content.test.mjs` | M | — | NEW | MUST | B01 |
-| DEC-020 | Foundation | Test: `sw.js` precache list plus network-first fallback cover every module the shell imports | `sw.js`, `tests/dec-offline.test.mjs` | S | — | NEW | MUST | B01 |
-| DEC-021 | Foundation | Offline harness: 30-wave engine run with `fetch` stubbed to throw finishes with no errors | `tests/dec-offline.test.mjs` | S | — | NEW | MUST | B01 |
-| DEC-022 | Foundation | Test: `Game.step` never touches `src/net/api.js` (spy) — no per-frame network calls | `tests/dec-offline.test.mjs` | S | — | NEW | MUST | B01 |
-| DEC-023 | Foundation | `tools/sim.mjs --json` emits a machine-readable result for recording | `tools/sim.mjs` | S | — | NEW | MUST | B01 |
-| DEC-024 | Foundation | `docs/sim/` results log + `tools/simrecord.mjs` that appends a dated row per DEC entry | `tools/simrecord.mjs`, `docs/sim/` | S | DEC-023 | NEW | MUST | B01 |
-| DEC-025 | Foundation | Balance report across all towers, bosses and modes, written as a markdown table | `tools/sim.mjs`, `tools/modesim.mjs` | M | DEC-023 | DUPLICATE-of TX-02 | STRETCH | B01 |
-| DEC-026 | Foundation | Headless frame-time probe at wave 40, recorded as a trend (45 fps phone budget), not a gate | `tools/fps.mjs` | M | — | DUPLICATE-of TX-04 | STRETCH | B01 |
-| DEC-027 | Foundation | Long-press version: debug panel with seed, wave, fps and last 20 events for bug reports | `src/ui/screens.js`, `src/ui/play.js` | M | — | DUPLICATE-of TX-16 | STRETCH | B01 |
-| DEC-028 | Foundation | `docs/MODES.md` lists every mode, board id, seed rule and validation; a test fails on a missing mode id | `docs/MODES.md`, `tests/modes.test.mjs` | S | — | DUPLICATE-of TX-19 | MUST | B01 |
-| DEC-029 | Foundation | README note: how to add a mode, a tower or a foe, with the file list | `README.md` | S | — | DUPLICATE-of TX-20 | STRETCH | B01 |
-| DEC-030 | Foundation | `t()` string helper (no translation yet); all new December UI strings go through it | `src/ui/i18n.js` | M | — | DUPLICATE-of UX-19 | STRETCH | B01 |
+| DEC-001 | Foundation | Save-schema versioning: `src/core/migrate.js` with ordered `v→v+1` steps; profile goes v1→v2 | `src/core/migrate.js`, `src/meta/profile.js`, `tests/dec-migrate.test.mjs` | L | — | DUPLICATE-of TX-11 | MUST ✓ | B01 |
+| DEC-002 | Foundation | Fold the ad-hoc `loadProfile` patches (War Banner→Artillery, default cosmetics) into migration step 1→2 | `src/core/migrate.js`, `src/meta/profile.js` | M | DEC-001 | NEW | MUST ✓ | B01 |
+| DEC-003 | Foundation | Run saves (`bastion.run.v1` and slots) carry `v`; unknown future versions are discarded with one calm toast | `src/meta/profile.js`, `src/core/migrate.js`, `src/main.js` | M | DEC-001 | NEW | MUST ✓ | B01 |
+| DEC-004 | Foundation | Old-save fixtures: profiles and run saves captured from 1.60, 1.66 and 1.69.2 shapes | `tests/fixtures/`, `tests/dec-migrate.test.mjs` | S | DEC-001 | NEW | MUST ✓ | B01 |
+| DEC-005 | Foundation | Test: every fixture loads, migrates, round-trips save→load unchanged, and a corrupt save falls back to defaults | `tests/dec-migrate.test.mjs` | S | DEC-004 | NEW | MUST ✓ | B01 |
+| DEC-006 | Foundation | Settings schema table (key, type, default, min/max) replaces the inline defaults; values clamped on load | `src/meta/profile.js` | M | DEC-001 | NEW | MUST ✓ | B01 |
+| DEC-007 | Foundation | Test: out-of-range or unknown settings clamp to defaults; v1 saves gain every new December setting | `tests/dec-settings.test.mjs` | S | DEC-006 | NEW | MUST ✓ | B01 |
+| DEC-008 | Foundation | `rng.js`: `Rng.fork(label)` gives independent deterministic sub-streams (mapgen, factions, shop, floods) | `src/core/rng.js`, `tests/dec-rng.test.mjs` | S | — | NEW | MUST ✓ | B01 |
+| DEC-009 | Foundation | `rng.js`: `int(lo,hi)`, `weighted(list)`, `shuffle(arr)` helpers on `Rng` with unit tests | `src/core/rng.js`, `tests/dec-rng.test.mjs` | S | — | NEW | MUST ✓ | B01 |
+| DEC-010 | Foundation | Determinism test: same seed+label gives an identical 10k-draw sequence; forks do not disturb the parent stream | `tests/dec-rng.test.mjs` | S | DEC-008 | NEW | MUST ✓ | B01 |
+| DEC-011 | Foundation | Grep-test: no `Math.random` in sim code paths of `src/game/engine.js`/`waves.js`/`modes.js` (presentation whitelist) | `tests/dec-rng.test.mjs`, `src/game/engine.js` | M | DEC-010 | NEW | MUST ✓ | B01 |
+| DEC-012 | Foundation | `rng.js`: 8-char Crockford base32 short codes with a check char for seeds and generated maps | `src/core/rng.js`, `tests/dec-rng.test.mjs` | S | — | NEW | MUST ✓ | B01 |
+| DEC-013 | Foundation | Settings modal split into tabs: Sound, Display, Controls, Accessibility, Account (touch + keyboard tabs) | `src/ui/screens.js`, `css/style.css` | M | DEC-006 | NEW | MUST ✓ | B01 |
+| DEC-014 | Foundation | Accessibility tab gathers existing toggles (Reduced motion, Colorblind, Large controls, Screen shake) | `src/ui/screens.js` | S | DEC-013 | NEW | MUST ✓ | B01 |
+| DEC-015 | Foundation | First run only: default Reduced motion from `prefers-reduced-motion`; never overrides a saved choice | `src/meta/profile.js`, `src/main.js` | S | DEC-006 | NEW | MUST ✓ | B01 |
+| DEC-016 | Foundation | Graphics setting gains three steps (Light, Balanced, Full); all new 3D extras gate on Full | `src/ui/screens.js`, `src/game/render3d.js`, `src/meta/profile.js` | M | DEC-006 | NEW | MUST ✓ | B01 |
+| DEC-017 | Foundation | Test: Light/Balanced never enable shadows, weather particles or December 3D extras | `tests/dec-quality.test.mjs` | S | DEC-016 | NEW | MUST ✓ | B01 |
+| DEC-018 | Foundation | `DEC_FLAGS` feature-flag table in `balance.js` so unfinished December content ships dark | `src/data/balance.js` | S | — | NEW | MUST ✓ | B01 |
+| DEC-019 | Foundation | Content contract test: every tower/foe/boss id has name, desc, 2D sprite, 3D fallback and codex entry | `tests/content.test.mjs` | M | — | NEW | MUST ✓ | B01 |
+| DEC-020 | Foundation | Test: `sw.js` precache list plus network-first fallback cover every module the shell imports | `sw.js`, `tests/dec-offline.test.mjs` | S | — | NEW | MUST ✓ | B01 |
+| DEC-021 | Foundation | Offline harness: 30-wave engine run with `fetch` stubbed to throw finishes with no errors | `tests/dec-offline.test.mjs` | S | — | NEW | MUST ✓ | B01 |
+| DEC-022 | Foundation | Test: `Game.step` never touches `src/net/api.js` (spy) — no per-frame network calls | `tests/dec-offline.test.mjs` | S | — | NEW | MUST ✓ | B01 |
+| DEC-023 | Foundation | `tools/sim.mjs --json` emits a machine-readable result for recording | `tools/sim.mjs` | S | — | NEW | MUST ✓ | B01 |
+| DEC-024 | Foundation | `docs/sim/` results log + `tools/simrecord.mjs` that appends a dated row per DEC entry | `tools/simrecord.mjs`, `docs/sim/` | S | DEC-023 | NEW | MUST ✓ | B01 |
+| DEC-025 | Foundation | Balance report across all towers, bosses and modes, written as a markdown table | `tools/sim.mjs`, `tools/modesim.mjs` | M | DEC-023 | DUPLICATE-of TX-02 | STRETCH (deferred: needs a multi-mode sweep harness past the 8-slot limit and long sim runs; not done in B01) | B01 |
+| DEC-026 | Foundation | Headless frame-time probe at wave 40, recorded as a trend (45 fps phone budget), not a gate | `tools/fps.mjs` | M | — | DUPLICATE-of TX-04 | STRETCH (deferred: needs a Chrome-driven frame probe on a software renderer; not done in B01) | B01 |
+| DEC-027 | Foundation | Long-press version: debug panel with seed, wave, fps and last 20 events for bug reports | `src/ui/screens.js`, `src/ui/play.js` | M | — | DUPLICATE-of TX-16 | STRETCH (deferred: new in-run UI (long-press panel + event log); left out to keep B01 to foundations) | B01 |
+| DEC-028 | Foundation | `docs/MODES.md` lists every mode, board id, seed rule and validation; a test fails on a missing mode id | `docs/MODES.md`, `tests/modes.test.mjs` | S | — | DUPLICATE-of TX-19 | MUST ✓ | B01 |
+| DEC-029 | Foundation | README note: how to add a mode, a tower or a foe, with the file list | `README.md` | S | — | DUPLICATE-of TX-20 | STRETCH ✓ | B01 |
+| DEC-030 | Foundation | `t()` string helper (no translation yet); all new December UI strings go through it | `src/ui/i18n.js` | M | — | DUPLICATE-of UX-19 | STRETCH ✓ | B01 |
 | DEC-031 | Controls | `src/ui/keys.js`: central action→key map replaces the fixed switch at `play.js` onKey | `src/ui/keys.js`, `src/ui/play.js` | M | DEC-006 | NEW | MUST | B02 |
 | DEC-032 | Controls | Rebind screen in Settings › Controls with conflict detection; stored in `settings.keys` | `src/ui/keys.js`, `src/ui/screens.js` | M | DEC-031, DEC-013 | DUPLICATE-of CL-24 | MUST | B02 |
 | DEC-033 | Controls | Warrior keys (WASD, J, K, L, I, Q/E) use the same keymap and rebind screen | `src/ui/keys.js`, `src/ui/warrior.js` | S | DEC-032 | DUPLICATE-of WR-20 | MUST | B02 |
@@ -500,6 +500,7 @@ Each batch is shippable on its own and must leave `npm test` (and `npm run check
 - **Save-format impact:** YES: profile v1→v2 and run-save `v` field; fixtures from 1.60/1.66/1.69.2 must load.
 - **Sim impact:** None (adds `--json` and the recording log).
 - **Server impact:** None (only a test-only short-code validator import).
+- **Status (v1.70.0):** shipped DEC-001–024, DEC-028 (MUST) and DEC-029, DEC-030 (STRETCH); DEC-025, DEC-026, DEC-027 deferred. Sim unchanged (avg 48.5 before and after, `docs/sim/RESULTS.md`). For later batches: `qualityCaps(...).decExtras`, `DEC_FLAGS`/`decOn`, `rng.fork`, `shortCode`/`parseShortCode`, `t()`, `SETTINGS_SCHEMA` (add new settings there), `PROFILE_STEPS` (add a step + fixture for any profile shape change), `node tools/modgraph.mjs --write` after adding a module.
 
 ### B02 · Controls & input
 

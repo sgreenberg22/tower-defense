@@ -89,7 +89,8 @@ export class Weather3D {
     this.k += (want - this.k) * Math.min(1, dt * (want > this.k ? 0.9 : 0.6));
     if (this.k < 0.002) { this.k = 0; for (const f of this.fields) f.hide(); this.twist.count = 0; }
     const m = game.map, W = m.cols, H = m.rows, t = this.t, k = this.k;
-    const many = quality === 'low' ? 0.35 : quality === 'med' ? 0.65 : 1;
+    // 'off' (Light and Balanced graphics): the weather still tints the fog and dims the sun, but draws no particles
+    const many = quality === 'off' ? 0 : quality === 'low' ? 0.35 : quality === 'med' ? 0.65 : 1;
     const box = { x0: -4, y0: 0, z0: -4, w: W + 8, h: 7, d: H + 8 };
     const off = (f) => f.hide();
     for (const f of this.fields) off(f);
@@ -101,7 +102,7 @@ export class Weather3D {
       } else if (this.kind === 'sandstorm') {
         this.sand.update(t, { ...box, h: 3.5 }, { x: 7.5, y: -0.2, z: 1.2 }, 1100 * k * many, (p) => ({ sx: 0.09 + p.s * 0.05, sy: 0.012, sz: 0.012, ry: -0.16, wob: 0.15 }));
         this.haze.update(t, { ...box, y0: 0.2, h: 2.5 }, { x: 5, y: 0, z: 0.8 }, 70 * k * many, (p) => ({ sx: 3.4 * p.s, sy: 1.4 * p.s, sz: 1, ry: -0.2, wob: 0.8 }));
-        this.updateTwisters(game, dt, k);
+        this.updateTwisters(game, dt, many > 0 ? k : 0);
       } else if (this.kind === 'meteors') {
         this.ember.update(t, { ...box, h: 6 }, { x: 0.6, y: -0.9, z: 0.3 }, 600 * k * many, (p) => { const s = 0.014 + p.s * 0.014 * (0.6 + 0.4 * Math.sin(t * 6 + p.ph)); return { sx: s, sy: s, sz: s, wob: 0.35 }; });
         this.ash.update(t, { ...box, h: 6 }, { x: 0.4, y: -0.5, z: 0.2 }, 500 * k * many, (p) => ({ sx: 0.04 * p.s, sy: 0.04 * p.s, sz: 1, rx: t * 2 + p.ph, ry: t + p.ph, wob: 0.4 }));
@@ -113,7 +114,7 @@ export class Weather3D {
     } else this.twisters = [];
     // meteor streaks (from the shower's impacts)
     let n = 0;
-    this.streaks = this.streaks.filter((s) => (s.t += dt) < s.life);
+    this.streaks = many > 0 ? this.streaks.filter((s) => (s.t += dt) < s.life) : [];
     for (const s of this.streaks) {
       const q = s.t / s.life, a = this.v.set(s.ax, s.ay, s.az), b = new this.T.Vector3(s.bx, s.by, s.bz);
       const dir = new this.T.Vector3().subVectors(b, a), len = dir.length();

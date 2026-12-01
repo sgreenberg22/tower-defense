@@ -17,6 +17,9 @@ import { drawHero } from '../game/sprites.js';
 import { FX, KILL_FX } from '../game/fx.js';
 import { buildMap, MAPS, MAP_ORDER } from '../game/maps.js';
 import { canVibrate } from './haptics.js';
+import { QUALITY_STEPS, QUALITY_HINT } from '../game/quality.js';
+import { t } from './i18n.js';
+import { PROFILE_VERSION } from '../core/migrate.js';
 import { BOONS, TOWERS, ENEMIES, BOSSES, BOSS_DESC, WEAPONS, MODIFIERS, ASCENSION, KEEP, KEEP_BRANCHES, GIFTS, CLAN_LEVELS, DIFFICULTY, HEADSTART, ABILITIES, ART_KEYS, ART_SLOTS } from '../data/balance.js';
 import { scoreMultiplier } from '../game/economy.js';
 import { headStartPackage } from '../game/rules.js';
@@ -618,52 +621,97 @@ function drawHistory(cv, hist) {
 }
 
 // ---------- SETTINGS ----------
-export function settingsModal(app, inGame) {
+// Settings (v1.70, DEC-013/014): five tabs. The tab strip is a real tablist: tap a tab, or use the arrow keys, Home and End.
+export const SETTINGS_TABS = [['sound', 'Sound'], ['display', 'Display'], ['controls', 'Controls'], ['access', 'Accessibility'], ['account', 'Account']];
+export function settingsModal(app, inGame, first = app.settingsTab || 'sound') {
   const p = app.profile, s = p.settings;
   const slider = (label, key) => h('label', { class: 'field' }, `${label}`, h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s[key], oninput: (e) => { s[key] = Number(e.target.value); app.applySettings(); } }));
   const toggle = (label, key, desc) => h('button', { class: 'opt', 'aria-pressed': String(!!s[key]), onclick: (e) => { s[key] = !s[key]; app.applySettings(); e.currentTarget.setAttribute('aria-pressed', String(s[key])); e.currentTarget.querySelector('.box').textContent = s[key] ? '✓' : ''; } },
     h('span', { class: 'box' }, s[key] ? '✓' : ''), h('span', {}, h('b', {}, label), desc ? h('small', {}, desc) : null), h('span', {}));
-  const seg = (label, key, opts) => h('div', { class: 'field' }, h('b', {}, label), h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { 'aria-pressed': String(s[key] === v), onclick: (e) => { s[key] = v; app.applySettings(); [...e.currentTarget.parentElement.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }, l))));
+  const seg = (label, key, opts, hint) => {
+    const note = hint ? h('small', { class: 'muted seg-hint' }, hint[s[key]] || '') : null;
+    return h('div', { class: 'field' }, h('b', {}, label), h('div', { class: 'seg', role: 'group', 'aria-label': label }, opts.map(([v, l]) => h('button', { 'aria-pressed': String(s[key] === v), onclick: (e) => { s[key] = v; app.applySettings(); [...e.currentTarget.parentElement.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); if (note) note.textContent = hint[v] || ''; } }, l))), note);
+  };
   const nameInput = h('input', { type: 'text', value: p.name, maxlength: 20, 'aria-label': 'Display name' });
   const recoverInput = h('input', { type: 'text', placeholder: 'Recovery code', 'aria-label': 'Recovery code' });
+  const panels = {
+    sound: () => [slider('Master volume', 'master'), slider('Effects', 'sfx'), slider('Music', 'music'), toggle('Mute everything', 'muted')],
+    display: () => [
+      seg('Graphics', 'quality', QUALITY_STEPS, QUALITY_HINT),
+      seg('Damage numbers', 'dmgNumbers', [['off', 'Off'], ['hero', 'Yours + crits'], ['all', 'All']]),
+      h('label', { class: 'field' }, 'Interface size', h('input', { type: 'range', min: 0.85, max: 1.3, step: 0.05, value: s.uiScale, oninput: (e) => { s.uiScale = Number(e.target.value); app.applySettings(); } })),
+      h('div', { class: 'field' }, h('b', {}, 'Realm theme'), h('div', { class: 'row' }, h('span', { class: 'muted' }, themeLabel(p)), h('span', { class: 'spacer' }),
+        inGame ? null : h('button', { class: 'btn small', onclick: () => { m.close(); app.showAchievements('theme'); } }, 'Change'))),
+    ],
+    controls: () => [
+      toggle('Keep building after placing', 'stickyBuild', 'Mouse only. Hold Shift for one-off.'),
+      canVibrate() ? toggle('Vibration', 'haptics', 'Short buzzes for bosses, records and rewards') : null,
+      toggle('Warn before ending a Dominion turn', 'domWarn', 'Lists unused orders, armies, lore and open choices before a turn ends.'),
+      h('p', { class: 'muted small-print' }, t('settings.keys')),
+    ],
+    access: () => [
+      toggle('Reduced motion', 'reducedMotion', 'Fewer particles and animations'),
+      toggle('Colorblind palette', 'colorblind', 'Blue/orange health and status colors'),
+      toggle('Large controls', 'bigControls', 'Makes the buttons in a run at least 44 pixels. The board gets a little less room.'),
+      toggle('Screen shake', 'shake'),
+    ],
+    account: () => [
+      h('div', { class: 'row' }, nameInput, h('button', { class: 'btn small', onclick: async () => {
+        const n = nameInput.value.trim().slice(0, 20); if (!n) return;
+        p.name = n; p.nameSet = true; saveProfile(p);
+        if (p.online) { try { const r = await app.api.rename(n); if (r?.name) { p.name = r.name; nameInput.value = r.name; saveProfile(p); } toast('Name updated'); } catch (e) { toast(e.message); } } else toast('Name updated');
+      } }, 'Save name')),
+      p.online ? h('p', { class: 'muted' }, 'Recovery code (keep it secret, use it to restore your account on another device): ', h('span', { class: 'code' }, p.online.recovery || '—')) : h('p', { class: 'muted' }, 'You get an online account automatically the first time you finish a run while online.'),
+      h('div', { class: 'row' }, recoverInput, h('button', { class: 'btn small', onclick: async () => {
+        try {
+          const r = await app.api.recover(recoverInput.value);
+          p.online = { id: r.id, token: r.token, recovery: recoverInput.value.trim(), friendCode: r.friendCode }; p.name = r.name; saveProfile(p);
+          toast('Account restored on this device.');
+        } catch (e) { toast(e.message || 'That code did not match an account.'); }
+      } }, 'Restore account')),
+      h('h3', { style: { marginTop: '1rem' } }, 'Save data'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn small', onclick: async () => { await copyText(packSave(p)); toast('Save copied to clipboard'); } }, 'Export save'),
+        h('button', { class: 'btn small', onclick: () => { try { const a = h('a', { href: URL.createObjectURL(new Blob([packSave(p)], { type: 'application/json' })), download: saveFileName() }); document.body.append(a); a.click(); a.remove(); toast('Save file downloaded'); } catch { toast('Could not make a file here: use Export save instead.'); } } }, 'Download save file'),
+        h('button', { class: 'btn small', onclick: () => importSave(app) }, 'Import save'),
+        h('button', { class: 'btn small red', onclick: async () => { if (await confirmBox('Erase all local progress? Your online account is not deleted.', 'Erase', true)) { localStorage.clear(); location.reload(); } } }, 'Reset progress')),
+    ],
+  };
+  let tab = SETTINGS_TABS.some(([id]) => id === first) ? first : 'sound';
+  const uid = 'set-' + Date.now().toString(36);
+  const panel = h('div', { class: 'settings-panel', role: 'tabpanel', tabindex: '-1' });
+  const tabBtns = SETTINGS_TABS.map(([id]) => h('button', { class: 'btn small', role: 'tab', id: `${uid}-${id}`, 'aria-controls': `${uid}-panel`, onclick: () => show(id) }, t('settings.tab.' + id)));
+  const tabs = h('div', { class: 'tabs settings-tabs', role: 'tablist', 'aria-label': t('settings.tabs') }, tabBtns);
+  panel.id = `${uid}-panel`;
+  function show(id, focus = false) {
+    tab = app.settingsTab = id;
+    SETTINGS_TABS.forEach(([tid], i) => { const on = tid === id; tabBtns[i].setAttribute('aria-selected', String(on)); tabBtns[i].tabIndex = on ? 0 : -1; if (on && focus) tabBtns[i].focus(); });
+    panel.setAttribute('aria-labelledby', `${uid}-${id}`);
+    panel.replaceChildren(...panels[id]().filter(Boolean));
+  }
+  tabs.addEventListener('keydown', (e) => {
+    const i = SETTINGS_TABS.findIndex(([id]) => id === tab), n = SETTINGS_TABS.length;
+    const to = settingsTabKey(e.key, i, n);
+    if (to == null) return;
+    e.preventDefault(); show(SETTINGS_TABS[to][0], true);
+  });
+  show(tab);
   const m = modal([
     h('h2', {}, 'Settings'),
-    h('div', { class: 'grid two' },
-      h('div', {}, h('h3', {}, 'Sound'), slider('Master volume', 'master'), slider('Effects', 'sfx'), slider('Music', 'music'), toggle('Mute everything', 'muted')),
-      h('div', {}, h('h3', {}, 'Display'),
-        seg('Graphics', 'quality', [['low', 'Light'], ['high', 'Full']]),
-        seg('Damage numbers', 'dmgNumbers', [['off', 'Off'], ['hero', 'Yours + crits'], ['all', 'All']]),
-        h('label', { class: 'field' }, 'Interface size', h('input', { type: 'range', min: 0.85, max: 1.3, step: 0.05, value: s.uiScale, oninput: (e) => { s.uiScale = Number(e.target.value); app.applySettings(); } })),
-        h('div', { class: 'field' }, h('b', {}, 'Realm theme'), h('div', { class: 'row' }, h('span', { class: 'muted' }, themeLabel(p)), h('span', { class: 'spacer' }),
-          inGame ? null : h('button', { class: 'btn small', onclick: () => { m.close(); app.showAchievements('theme'); } }, 'Change'))),
-        toggle('Screen shake', 'shake'), canVibrate() ? toggle('Vibration', 'haptics', 'Short buzzes for bosses, records and rewards') : null, toggle('Reduced motion', 'reducedMotion', 'Fewer particles and animations'), toggle('Colorblind palette', 'colorblind', 'Blue/orange health and status colors'),
-        toggle('Keep building after placing', 'stickyBuild', 'Mouse only. Hold Shift for one-off.'),
-        toggle('Large controls', 'bigControls', 'Makes the buttons in a run at least 44 pixels. The board gets a little less room.'),
-        toggle('Warn before ending a Dominion turn', 'domWarn', 'Lists unused orders, armies, lore and open choices before a turn ends.')),
-    ),
-    h('h3', { style: { marginTop: '1rem' } }, 'Account'),
-    h('div', { class: 'row' }, nameInput, h('button', { class: 'btn small', onclick: async () => {
-      const n = nameInput.value.trim().slice(0, 20); if (!n) return;
-      p.name = n; p.nameSet = true; saveProfile(p);
-      if (p.online) { try { const r = await app.api.rename(n); if (r?.name) { p.name = r.name; nameInput.value = r.name; saveProfile(p); } toast('Name updated'); } catch (e) { toast(e.message); } } else toast('Name updated');
-    } }, 'Save name')),
-    p.online ? h('p', { class: 'muted' }, 'Recovery code (keep it secret, use it to restore your account on another device): ', h('span', { class: 'code' }, p.online.recovery || '—')) : h('p', { class: 'muted' }, 'You get an online account automatically the first time you finish a run while online.'),
-    h('div', { class: 'row' }, recoverInput, h('button', { class: 'btn small', onclick: async () => {
-      try {
-        const r = await app.api.recover(recoverInput.value);
-        p.online = { id: r.id, token: r.token, recovery: recoverInput.value.trim(), friendCode: r.friendCode }; p.name = r.name; saveProfile(p);
-        toast('Account restored on this device.');
-      } catch (e) { toast(e.message || 'That code did not match an account.'); }
-    } }, 'Restore account')),
-    h('h3', { style: { marginTop: '1rem' } }, 'Save data'),
-    h('div', { class: 'row' },
-      h('button', { class: 'btn small', onclick: async () => { await copyText(packSave(p)); toast('Save copied to clipboard'); } }, 'Export save'),
-      h('button', { class: 'btn small', onclick: () => { try { const a = h('a', { href: URL.createObjectURL(new Blob([packSave(p)], { type: 'application/json' })), download: saveFileName() }); document.body.append(a); a.click(); a.remove(); toast('Save file downloaded'); } catch { toast('Could not make a file here: use Export save instead.'); } } }, 'Download save file'),
-      h('button', { class: 'btn small', onclick: () => importSave(app) }, 'Import save'),
-      h('button', { class: 'btn small red', onclick: async () => { if (await confirmBox('Erase all local progress? Your online account is not deleted.', 'Erase', true)) { localStorage.clear(); location.reload(); } } }, 'Reset progress')),
+    tabs, panel,
     h('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1rem' } }, h('button', { class: 'btn gold', onclick: () => m.close() }, 'Done')),
   ], { wide: true, onClose: () => { saveProfile(p); if (inGame && app.session) { app.session.paused = false; app.session.last = performance.now(); } } });
+  m.tabs = tabs; m.show = show;
   if (inGame && app.session) app.session.paused = true;
+  return m;
+}
+// Arrow keys move along the tab strip (wrapping), Home and End jump to the ends. Anything else: null.
+export function settingsTabKey(key, i, n) {
+  if (key === 'ArrowRight' || key === 'ArrowDown') return (i + 1) % n;
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return (i - 1 + n) % n;
+  if (key === 'Home') return 0;
+  if (key === 'End') return n - 1;
+  return null;
 }
 
 function themeLabel(p) {
@@ -678,7 +726,7 @@ function importSave(app) {
   const m = modal([h('h2', {}, 'Import save'), ta, h('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '.6rem' } }, h('button', { class: 'btn gold', onclick: () => {
     try {
       const un = unpackSave(ta.value), obj = un.obj;
-      if (!obj || obj.v !== 1 || !obj.stats) throw new Error('bad');
+      if (!obj || !Number.isInteger(obj.v) || obj.v < 1 || obj.v > PROFILE_VERSION || !obj.stats) throw new Error('bad');   // any version up to this one: loading migrates it
       if (un.had && !un.ok) toast('This save was changed after it was exported. Importing it anyway.');
       const merged = { ...defaultProfile(), ...obj };
       localStorage.setItem('bastion.profile.v1', JSON.stringify(merged));

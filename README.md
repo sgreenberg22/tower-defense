@@ -76,7 +76,9 @@ server/admin.js               the owner's admin API (/api/admin/*), kept out of 
 admin/                        the admin page (/admin/): Keeper's desk
 worker.js, wrangler.jsonc      Worker entry + deploy config (.assetsignore trims uploaded files)
 migrations/0001_init.sql      D1 schema
-tools/sim.mjs                 headless balance bot
+tools/sim.mjs                 headless balance bot (--json); tools/simrecord.mjs logs runs in docs/sim/
+src/core/migrate.js           save versions and migration steps (v1.70)
+docs/MODES.md                 every mode: board, seed rule, validation
 tests/                        unit + balance tests, API smoke test
 docs/DESIGN.md                design doc: systems, formulas, tables, schema, API, risks
 docs/FUTURE.md                live co-op plan + content roadmap
@@ -88,6 +90,10 @@ docs/FUTURE.md                live co-op plan + content roadmap
 npm test                                   # wave scaling, economy, validation, determinism, schema drift, balance
 node tools/sim.mjs 8 meadow --hero         # bot plays 8 runs; flags: --keep=0|1|2  --verbose  --max=N
 npm run dev & node tests/api.smoke.mjs     # end-to-end API test against a local D1
+node tools/sim.mjs 6 meadow --hero --json  # the same, as one JSON line
+node tools/simrecord.mjs DEC-0NN 6 meadow --hero --note "why"   # run the sim and log it in docs/sim/RESULTS.md
+node tools/modgraph.mjs --write            # refresh the offline shell list in sw.js after adding a module
+npm run shots -- name [--js "..."]         # phone + desktop screenshots, fails on console errors
 ```
 
 Balance snapshot (Meadow Pass, 8 runs each, bot that places towers well but makes simple choices):
@@ -101,6 +107,15 @@ Balance snapshot (Meadow Pass, 8 runs each, bot that places towers well but make
 Expect a new human player to land around waves 10–20 on early runs. Pushing past wave 100 needs strong boon synergy,
 heavy Mastery investment and active aiming. If the curve feels off, start with `WAVE.hpLin`, `WAVE.hpExpBase`
 and `ECON.killGoldExp` in `balance.js`, then re-run the sim.
+
+## Adding a mode, a tower or a foe
+
+Each of these is checked by a test, so a missing piece fails `npm test` rather than reaching a player.
+
+- **A tower**: its numbers in `TOWERS` and its place in `TOWER_ORDER` (`src/data/balance.js`); a `case '<id>'` in `Renderer.drawTower` (`src/game/render.js`); a 3D model in `B` (`src/game/models3d.js`, traps reuse the 2D plate); a cap in `TOWER_CAP` (`src/game/modes.js`) if it needs one; a Keep unlock in `KEEP` if it is not a starter. The Codex entry is built from the data. Contract test: `tests/content.test.mjs`.
+- **A foe or a boss**: `ENEMIES` (or `BOSSES` plus a line in `BOSS_DESC`) in `src/data/balance.js`; a figure in `drawEnemySprite` (`src/game/sprites.js`) and in `units3d.js` `enemy()` if the humanoid default does not fit; its unlock wave and, for a new threat, `THREATS`. Contract test: `tests/content.test.mjs`.
+- **A mode**: its id in `CLASSIC_MODES`, `MODE_IDS` or `LOCAL_MODES` (`src/game/modes.js`); its server check in `validateRun` (`src/game/rules.js`) or `validateModeRun`; a board in `functions/api/[[path]].js` plus a line in `tests/api.smoke.mjs` if it is ranked; its record in `recordRun` (`src/meta/profile.js`); its card in `src/ui/home.js` and set-up in `src/ui/local.js` or `src/ui/modes.js`; and a row in `docs/MODES.md` (board, seed rule, validation; `tests/modes.test.mjs` fails without it).
+- **Any of them**: unfinished December work ships dark behind a `DEC_FLAGS` entry (`src/data/balance.js`); new 3D extras check `caps.decExtras` (`src/game/quality.js`); randomness that touches a run comes from the run's `Rng` (or a `rng.fork('label')`), never `Math.random`; new player-facing text goes through `t()` (`src/ui/i18n.js`); a new module is added to the offline shell with `node tools/modgraph.mjs --write`; a balance change records `node tools/simrecord.mjs DEC-0NN …`.
 
 ## Online features and their free-tier cost
 
@@ -1302,3 +1317,17 @@ A fourth kind of game on the home screen, **⚔ Warrior** (Action · 3D), and re
 - **Phones:** `src/ui/wakelock.js` (screen awake while `app.where === 'game'`), `App.onBack` (the Back gesture acts as Escape, then Home), `src/ui/install.js` (add to home screen), staggered floating numbers in `src/game/fx.js`.
 - Tests: `tests/season-road.test.mjs`.
 
+## December foundations — v1.70.0
+
+The groundwork the rest of the December update builds on. Nothing new to play yet; saves, settings and the offline shell get sturdier.
+
+- **Versioned saves** (`src/core/migrate.js`): the profile carries `v: 2` and run saves `v: 1`. `loadProfile` walks a save through the ordered `PROFILE_STEPS` (v1→v2 folds the old War Banner→Artillery and default-cosmetics patches that used to run on every load), fills newer fields and clamps the settings. A run saved by a newer release is cleared with one toast (`onRunDiscarded`). The storage keys are unchanged. Fixtures from 1.60, 1.66 and 1.69.2 live in `tests/fixtures/`; `tests/dec-migrate.test.mjs` loads and round-trips every one.
+- **Settings schema** (`SETTINGS_SCHEMA` in `src/meta/profile.js`): every setting's type, default and limits. Out-of-range numbers clamp, wrong types and unknown choices take the default, unknown keys are dropped. On a brand-new profile Reduced motion follows the device's `prefers-reduced-motion`.
+- **Settings in tabs**: Sound, Display, Controls, Accessibility, Account. A real tablist: tap, or arrow keys / Home / End. Accessibility gathers Reduced motion, Colorblind palette, Large controls and Screen shake.
+- **Graphics: Light, Balanced, Full** (`src/game/quality.js`). Balanced keeps the scenery detail and ambient effects but, like Light, draws no shadows and no 3D weather particles (the weather still tints the fog and light). `qualityCaps()` is the one place a renderer asks what it may draw; December 3D extras check `caps.decExtras` (Full only, never with Reduced motion or low-power mode).
+- **Feature flags** (`DEC_FLAGS`, `decOn(id)` in `src/data/balance.js`): December content ships switched off until it is finished.
+- **Seeds** (`src/core/rng.js`): `rng.fork(label)` gives an independent stream without moving the parent; `weighted()` also takes `[item, weight]` pairs; `shortCode` / `parseShortCode` / `seedCode` make 8-character Crockford base32 share codes with a check character (case, I/L and O forgiven).
+- **Offline**: `sw.js` precaches every module the shell reaches (`tools/modgraph.mjs`), one file at a time, so a phone that closed the game before the worker took over still opens it offline.
+- **Tools**: `tools/sim.mjs --json`, `tools/simrecord.mjs` and its log `docs/sim/RESULTS.md`; `docs/MODES.md` lists every mode's board, seed rule and validation; `t()` (`src/ui/i18n.js`) for new text.
+- **Balance**: unchanged (`npm run sim`: 45, 48, 48, 48, 49, 53, avg 48.5, before and after).
+- Tests: `tests/dec-migrate.test.mjs`, `dec-settings`, `dec-rng`, `dec-quality`, `dec-offline`, `dec-sim`, and the content contract in `tests/content.test.mjs`.

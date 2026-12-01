@@ -15,6 +15,7 @@ import { realmDay, localDateKey } from '../core/rng.js';
 import { isNewMode, isLocalMode } from '../game/modes.js';
 import { isAssaultMode } from '../game/assault.js';
 import { CHAMP_CLASSES, masteryLevel } from '../game/champion.js';
+import { PROFILE_VERSION, migrateProfile, migrateRun, RUN_VERSION } from '../core/migrate.js';
 
 const KEY = 'bastion.profile.v1';
 const RUN_KEY = 'bastion.run.v1';
@@ -36,35 +37,86 @@ function blankStats() {
   };
 }
 
+// ---- Settings schema (v1.70, DEC-006): every setting's type, default and limits in one table. ----
+// Loading clamps each value into its limits, puts back the default for a value of the wrong type or an unknown choice,
+// and drops keys this version does not know. A save that lacks a newer setting simply gains its default.
+// type: 'num' (min/max, `int` rounds), 'bool', 'enum' (one of `values`), 'str' (at most `max` characters).
+export const SETTINGS_SCHEMA = {
+  // Sound
+  master: { type: 'num', def: 0.8, min: 0, max: 1 },
+  sfx: { type: 'num', def: 0.55, min: 0, max: 1 },
+  music: { type: 'num', def: 0.35, min: 0, max: 1 },
+  muted: { type: 'bool', def: true },
+  // Display
+  quality: { type: 'enum', def: 'high', values: ['low', 'med', 'high'] },   // Light, Balanced (v1.70), Full
+  dmgNumbers: { type: 'enum', def: 'hero', values: ['off', 'hero', 'all'] },
+  uiScale: { type: 'num', def: 1, min: 0.85, max: 1.3 },
+  theme: { type: 'str', def: 'auto', max: 40 },
+  view3d: { type: 'num', def: 0, min: 0, max: 8, int: true },               // 0 = classic, then the 3D camera angles
+  // Controls
+  stickyBuild: { type: 'bool', def: false },
+  haptics: { type: 'bool', def: true },
+  domWarn: { type: 'bool', def: true },
+  autoWave: { type: 'bool', def: false },
+  autoRepair: { type: 'bool', def: false },
+  rememberSpeed: { type: 'bool', def: false },
+  speed: { type: 'num', def: 1, min: 1, max: 4 },
+  heroAutoLook: { type: 'bool', def: true },
+  cmdPrio: { type: 'enum', def: 'aim', values: ['aim', 'gate', 'tough', 'air'] },
+  warAssist: { type: 'bool', def: true },
+  // Accessibility
+  reducedMotion: { type: 'bool', def: false },
+  colorblind: { type: 'bool', def: false },
+  bigControls: { type: 'bool', def: false },
+  shake: { type: 'bool', def: true },
+};
+export function clampSetting(spec, v) {
+  switch (spec.type) {
+    case 'num': { if (typeof v !== 'number' || !Number.isFinite(v)) return spec.def; const n = Math.min(spec.max, Math.max(spec.min, v)); return spec.int ? Math.round(n) : n; }
+    case 'bool': return typeof v === 'boolean' ? v : spec.def;
+    case 'enum': return spec.values.includes(v) ? v : spec.def;
+    case 'str': return typeof v === 'string' && v.length <= spec.max ? v : spec.def;
+    default: return spec.def;
+  }
+}
+export const defaultSettings = () => Object.fromEntries(Object.entries(SETTINGS_SCHEMA).map(([k, sp]) => [k, sp.def]));
+export function normalizeSettings(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return Object.fromEntries(Object.entries(SETTINGS_SCHEMA).map(([k, sp]) => [k, clampSetting(sp, src[k])]));
+}
+// First run only (DEC-015): the device's "reduce motion" preference becomes the starting choice. A saved profile keeps its own.
+export function prefersReducedMotion(win = globalThis) {
+  try { return !!(win && typeof win.matchMedia === 'function' && win.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch { return false; }
+}
+
 export function defaultProfile() {
   return {
-    v: 1, name: randomName(), created: Date.now(),
+    v: PROFILE_VERSION, name: randomName(), created: Date.now(),
     renown: 0, keep: {}, weapon: 'longbow', loadout: null,
     achievements: {}, owned: [...DEFAULT_COSMETICS], equip: { castle: 'stone', trail: 'none', kill: 'poof', skin: 'classic', hero: 'classic' },
     titles: [], title: null,
-    settings: { master: 0.8, sfx: 0.55, music: 0.35, muted: true, quality: 'high', dmgNumbers: 'hero', shake: true, reducedMotion: false, colorblind: false, uiScale: 1, theme: 'auto', haptics: true },
+    settings: defaultSettings(),
     stats: blankStats(), best: { wave: {}, score: {} }, ascUnlocked: {}, maxAscCleared: 0, history: [], specsSeen: [],
     daily: {}, tutorialDone: false, online: null, reinforcements: [], social: {}, lastSeason: null,
     prestige: emptyPrestige(), medals: {}, supply: 0, works: {},
   };
 }
 
-export function loadProfile() {
+// Reads the saved profile, walks it up to the current version (src/core/migrate.js), fills in anything newer than the
+// save and clamps the settings. No save yet: a fresh profile. A save that cannot be read: a fresh profile too.
+export function loadProfile(win = globalThis) {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultProfile();
-    const p = JSON.parse(raw);
-    const d = defaultProfile();
-    const out = { ...d, ...p, settings: { ...d.settings, ...p.settings }, stats: { ...d.stats, ...p.stats }, best: { ...d.best, ...p.best }, equip: { ...d.equip, ...p.equip } };
-    // Cosmetics added in later versions (the default hero outfit) are owned by everyone.
-    for (const c of DEFAULT_COSMETICS) if (!out.owned.includes(c)) out.owned.push(c);
-    // The War Banner became the Artillery battery (v1.24): carry its training level and tallies over.
-    out.keep = { ...out.keep };
-    if (out.keep.train_banner) { out.keep.train_artillery = Math.max(out.keep.train_artillery || 0, out.keep.train_banner); }
-    delete out.keep.train_banner;
-    for (const f of ['builtByTower', 'dmgByTower']) { const o = out.stats[f]; if (o && o.banner != null) { out.stats = { ...out.stats, [f]: { ...o, artillery: (o.artillery || 0) + o.banner } }; delete out.stats[f].banner; } }
-    return out;
+    if (!raw) { const fresh = defaultProfile(); fresh.settings.reducedMotion = prefersReducedMotion(win); return fresh; }
+    return profileFrom(JSON.parse(raw));
   } catch { return defaultProfile(); }
+}
+// A parsed save (any version) as a current profile. Pure: the same input always gives the same profile.
+export function profileFrom(saved) {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return defaultProfile();
+  const { obj: p } = migrateProfile(saved);
+  const d = defaultProfile();
+  return { ...d, ...p, v: Math.max(PROFILE_VERSION, p.v | 0), settings: normalizeSettings({ ...d.settings, ...p.settings }), stats: { ...d.stats, ...p.stats }, best: { ...d.best, ...p.best }, equip: { ...d.equip, ...p.equip } };
 }
 
 export function saveProfile(p) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage full or blocked */ } }
@@ -72,8 +124,19 @@ export function saveProfile(p) { try { localStorage.setItem(KEY, JSON.stringify(
 // so a Gauntlet, Last Stand or Sprint never overwrites a classic run you have paused (and the other way round).
 export const runSlot = (mode) => (isNewMode(mode) || isLocalMode(mode) ? mode : 'main');
 const runKey = (slot) => (slot && slot !== 'main' ? `${RUN_KEY}.${slot}` : RUN_KEY);
-export function saveRun(s) { try { localStorage.setItem(runKey(runSlot(s.mode)), JSON.stringify({ ...s, savedAt: Date.now() })); } catch { /* ignore */ } }
-export function loadRun(slot = 'main') { try { const r = localStorage.getItem(runKey(slot)); return r ? JSON.parse(r) : null; } catch { return null; } }
+export function saveRun(s) { try { localStorage.setItem(runKey(runSlot(s.mode)), JSON.stringify({ ...s, v: RUN_VERSION, savedAt: Date.now() })); } catch { /* ignore */ } }
+// A run saved by a newer release than this one cannot be resumed safely: it is cleared and the app is told once (DEC-003).
+const discardListeners = new Set();
+export function onRunDiscarded(fn) { discardListeners.add(fn); return () => discardListeners.delete(fn); }
+export function loadRun(slot = 'main') {
+  try {
+    const r = localStorage.getItem(runKey(slot));
+    if (!r) return null;
+    const { run, future } = migrateRun(JSON.parse(r));
+    if (future) { localStorage.removeItem(runKey(slot)); for (const fn of discardListeners) { try { fn(slot); } catch { /* a listener's problem */ } } }
+    return run;
+  } catch { return null; }
+}
 export function clearRun(slot = 'main') { try { localStorage.removeItem(runKey(slot)); } catch { /* ignore */ } }
 
 export function keepLevel(p, id) { return p.keep[id] || 0; }

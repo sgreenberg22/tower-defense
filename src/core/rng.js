@@ -32,18 +32,50 @@ export class Rng {
   int(a, b) { return Math.floor(this.range(a, b + 1)); }
   pick(arr) { return arr[Math.floor(this.next() * arr.length)]; }
   chance(p) { return this.next() < p; }
+  // Pick one item by weight. With a weightFn the item itself comes back (the old form, unchanged). Without one (v1.70),
+  // the list holds [item, weight] pairs (the item comes back) or objects with a `weight` field (the object comes back).
   weighted(items, weightFn) {
+    const pairs = !weightFn;
+    const w = weightFn || ((it) => Math.max(0, (Array.isArray(it) ? it[1] : it.weight ?? 1)));
+    const out = (it) => (pairs && Array.isArray(it) ? it[0] : it);
     let total = 0;
-    for (const it of items) total += weightFn(it);
+    for (const it of items) total += w(it);
     let r = this.next() * total;
-    for (const it of items) { r -= weightFn(it); if (r <= 0) return it; }
-    return items[items.length - 1];
+    for (const it of items) { r -= w(it); if (r <= 0) return out(it); }
+    return out(items[items.length - 1]);
   }
   shuffle(arr) {
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(this.next() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
     return arr;
   }
+  // v1.70 (DEC-008): an independent deterministic sub-stream for one job (mapgen, factions, shop, floods…). Forking reads
+  // the parent's state but never advances it, so adding a fork to a seeded run cannot shift the draws that follow.
+  fork(label) { return new Rng(hashStr(`${this.state >>> 0}|fork|${label}`)); }
 }
+
+// ---- Share codes (v1.70, DEC-012): 8 characters of Crockford base32, the last one a check character. ----
+// Seven data characters hold 35 bits, enough for any 32-bit seed. Reading is forgiving the way Crockford intended:
+// case does not matter, I and L read as 1, O reads as 0, and spaces or dashes are ignored. U is never produced.
+const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+// The check character is a weighted sum in GF(32) (x^5 + x^2 + 1), so any single mistyped character changes it.
+const gfMul = (a, b) => { let r = 0; for (let i = 0; i < 5; i++) { if (b & 1) r ^= a; b >>= 1; a <<= 1; if (a & 32) a ^= 0x25; } return r; };
+const checkChar = (body) => { let s = 0, w = 1; for (let i = 0; i < body.length; i++) { w = gfMul(w, 2); s ^= gfMul(B32.indexOf(body[i]), w); } return B32[s]; };
+export function shortCode(n) {
+  let v = Math.floor(Number(n)) >>> 0, body = '';
+  for (let i = 0; i < 7; i++) { body = B32[v % 32] + body; v = Math.floor(v / 32); }
+  return body + checkChar(body);
+}
+// The number a code stands for, or null when it is malformed or its check character does not match (a typo).
+export function parseShortCode(code) {
+  const c = String(code ?? '').toUpperCase().replace(/[\s-]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
+  if (!/^[0-9A-HJKMNP-TV-Z]{8}$/.test(c)) return null;
+  const body = c.slice(0, 7);
+  if (checkChar(body) !== c[7]) return null;
+  let v = 0; for (const ch of body) v = v * 32 + B32.indexOf(ch);
+  return v > 0xffffffff ? null : v;
+}
+// A seed of any kind (a number, or a string such as 'daily-2026-12-01') as a share code.
+export const seedCode = (seed) => shortCode(typeof seed === 'number' ? seed : hashStr(String(seed)));
 
 export function seedFor(...parts) { return hashStr(parts.join('|')); }
 

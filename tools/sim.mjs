@@ -1,7 +1,8 @@
 // Headless balance simulator: a simple bot plays full runs.
-// Usage: node tools/sim.mjs [runs=6] [map=meadow] [--hero] [--keep=N] [--verbose]
+// Usage: node tools/sim.mjs [runs=6] [map=meadow] [--hero] [--keep=N] [--verbose] [--json]
+// --json (v1.70, DEC-023) prints one machine-readable line instead of the text summary (tools/simrecord.mjs reads it).
 import { Game } from '../src/game/engine.js';
-import { TOWERS, TOWER_ORDER, GAME } from '../src/data/balance.js';
+import { TOWERS, TOWER_ORDER, GAME, VERSION } from '../src/data/balance.js';
 import { isBuildable } from '../src/game/maps.js';
 
 const args = typeof process !== 'undefined' ? process.argv.slice(2) : [];
@@ -10,6 +11,7 @@ const map = args.find((a) => /^[a-z]+$/.test(a)) || 'meadow';
 const hero = args.includes('--hero');
 const troops = !args.includes('--no-troops');
 const verbose = args.includes('--verbose');
+const json = args.includes('--json');
 const keepArg = args.find((a) => a.startsWith('--keep='));
 const keep = keepArg ? Number(keepArg.split('=')[1]) : 0; // 0 = fresh player, 1 = mid, 2 = maxed meta
 const startWave = Number((args.find((a) => a.startsWith('--start=')) || '--start=1').split('=')[1]);
@@ -144,7 +146,14 @@ if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv
       console.log('  dmg share', Object.entries(s.dmgByTower).map(([k, v]) => `${k}:${Math.round((100 * v) / s.dmgTotal)}%`).join(' '), 'hero:' + Math.round((100 * s.heroDmg) / s.dmgTotal) + '%');
     }
   }
-  waves.sort((a, b) => a - b);
-  const avg = waves.reduce((a, b) => a + b, 0) / waves.length;
-  console.log(`map=${map} hero=${hero} troops=${troops} keep=${keep} start=${startWave} runs=${runs} waves reached: ${waves.join(', ')} | avg ${avg.toFixed(1)} | ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  const r = simResult({ map, hero, troops, keep, start: startWave, waves, seconds: (Date.now() - t0) / 1000 });
+  if (json) console.log(JSON.stringify(r));
+  else console.log(`map=${map} hero=${hero} troops=${troops} keep=${keep} start=${startWave} runs=${runs} waves reached: ${r.waves.join(', ')} | avg ${r.avg.toFixed(1)} | ${r.seconds.toFixed(1)}s`);
+}
+
+// The result of a batch of runs as plain data (the --json line).
+export function simResult({ map, hero = false, troops = true, keep = 0, start = 1, waves, seconds = 0 }) {
+  const w = [...waves].sort((a, b) => a - b);
+  const avg = w.length ? w.reduce((a, b) => a + b, 0) / w.length : 0;
+  return { tool: 'sim', version: VERSION, map, hero, troops, keep, start, runs: w.length, waves: w, avg: Math.round(avg * 10) / 10, min: w[0] ?? 0, max: w[w.length - 1] ?? 0, seconds: Math.round(seconds * 10) / 10 };
 }
