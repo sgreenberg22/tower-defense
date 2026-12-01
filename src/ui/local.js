@@ -1,5 +1,6 @@
 // Commander Mode (internally 'hero') and the Daily Siege: the set-up screens for the two modes played from the castle and in 3D.
 import { h, fmt, modal } from './dom.js';
+import { artKeyLabel } from './keys.js';
 import { MAPS, MAP_ORDER, SEA_MAPS } from '../game/maps.js';
 import { WEAPONS, ABILITIES, ART_KEYS, TOWERS, DIFFICULTY } from '../data/balance.js';
 import { adaptiveStart } from '../meta/adaptive.js';
@@ -44,7 +45,7 @@ export function heroScreen(app) {
       const on = st.loadout.includes(aid);
       return h('button', { class: 'opt', 'aria-pressed': String(on), disabled: !on && st.loadout.length >= slots,
         onclick: () => { st.loadout = on ? st.loadout.filter((x) => x !== aid) : [...st.loadout, aid]; render(); } },
-      h('span', { class: 'box' }, on ? '✓' : ''), h('span', {}, h('b', {}, `${A.icon} ${A.name}`), h('small', {}, `${A.desc} Recharge ${A.cd}s.`)), h('span', {}, on ? ART_KEYS[st.loadout.indexOf(aid)] : ''));
+      h('span', { class: 'box' }, on ? '✓' : ''), h('span', {}, h('b', {}, `${A.icon} ${A.name}`), h('small', {}, `${A.desc} Recharge ${A.cd}s.`)), h('span', {}, on ? artKeyLabel(p.settings?.keys, st.loadout.indexOf(aid)) : ''));
     });
     // Where the siege begins: Adaptive tunes itself to your recent Hero runs; the fixed starts are the same as a classic run's.
     const ad = adaptiveStart(p, st.map, 'hero');
@@ -232,7 +233,7 @@ export function extraSetup(app, id) {
       const on = st.loadout.includes(aid);
       return h('button', { class: 'opt', 'aria-pressed': String(on), disabled: !on && st.loadout.length >= slots,
         onclick: () => { st.loadout = on ? st.loadout.filter((x) => x !== aid) : [...st.loadout, aid]; render(); } },
-      h('span', { class: 'box' }, on ? '✓' : ''), h('span', {}, h('b', {}, `${A.icon} ${A.name}`), h('small', {}, `${A.desc} Recharge ${A.cd}s.`)), h('span', {}, on ? ART_KEYS[st.loadout.indexOf(aid)] : ''));
+      h('span', { class: 'box' }, on ? '✓' : ''), h('span', {}, h('b', {}, `${A.icon} ${A.name}`), h('small', {}, `${A.desc} Recharge ${A.cd}s.`)), h('span', {}, on ? artKeyLabel(p.settings?.keys, st.loadout.indexOf(aid)) : ''));
     });
     const go = () => { save(); app.startRun({ mode: id, mapId: st.map, seed: randomSeed(), weapon: st.weapon, loadout: [...st.loadout], modifiers: [], ascension: 0, seaPlus: id === 'seasiege' && st.seaPlus }); };
     screen.replaceChildren(h('div', { class: 'screen-inner setup-screen settled' },

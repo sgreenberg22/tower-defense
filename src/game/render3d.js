@@ -5,7 +5,7 @@
 //                  camera at every foot point, so everything shrinks toward the horizon and can overlap properly.
 // The simulation is untouched: this class is a drop-in for Renderer (same fields, draw(), resize(), toWorld(), pickLoot()).
 import { drawPathFlow, upgradeReady, drawUpgradeArrow } from './hints-draw.js';
-import { Renderer, drawRock } from './render.js';
+import { Renderer, drawRock, drawCursorRings } from './render.js';
 import { drawTreeV2, SEA } from './scenery.js';
 import { drawHero } from './sprites.js';
 import { CASTLE_SKINS, TOWER_SKINS, heroLook } from './render.js';
@@ -999,6 +999,7 @@ export class Renderer3D extends Renderer {
         roundRect(g, h.x * ts + 2, h.y * ts + 2, ts - 4, ts - 4, ts * 0.12); g.stroke();
       }
     }
+    drawCursorRings(g, ts, this.cursor, this.mark);   // flat on the ground, still (v1.70.1)
     if (game.champ) drawChampGround(g, ts, game, this.time);   // Warrior mode: your ring, swings, frost and the lock
     this.drawAim();
     if (this.charge) {

@@ -6,7 +6,7 @@
 // let tests/dec-migrate.test.mjs load it. Steps take a private copy and must be pure: no storage, no clock, no randomness.
 import { DEFAULT_COSMETICS } from '../meta/achievements.js';
 
-export const PROFILE_VERSION = 2;
+export const PROFILE_VERSION = 3;
 export const RUN_VERSION = 1;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -32,7 +32,16 @@ function profile1to2(p) {
   return p;
 }
 
-export const PROFILE_STEPS = { 1: profile1to2 };
+// Profile v2 → v3 (v1.70.1, DEC-032): settings gain `keys`, the player's own key bindings. Every v2 save had the fixed
+// 1.69 keys, so it starts with no overrides (an empty map = the defaults). A stray non-object value is replaced.
+function profile2to3(p) {
+  const s = isObj(p.settings) ? { ...p.settings } : {};
+  if (!isObj(s.keys)) s.keys = {};
+  p.settings = s;
+  return p;
+}
+
+export const PROFILE_STEPS = { 1: profile1to2, 2: profile2to3 };
 export const RUN_STEPS = {};
 
 // The version a saved object says it is. Saves from before versioning (no `v`, or nonsense) count as version 1.

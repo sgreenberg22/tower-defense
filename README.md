@@ -78,6 +78,8 @@ worker.js, wrangler.jsonc      Worker entry + deploy config (.assetsignore trims
 migrations/0001_init.sql      D1 schema
 tools/sim.mjs                 headless balance bot (--json); tools/simrecord.mjs logs runs in docs/sim/
 src/core/migrate.js           save versions and migration steps (v1.70)
+src/ui/keys.js, cursor.js      the keymap (rebindable) and the keyboard/gamepad plot cursor (v1.70.1)
+src/ui/input.js               gamepads, read from the run loop (v1.70.1); rebind screen in src/ui/rebind.js
 docs/MODES.md                 every mode: board, seed rule, validation
 tests/                        unit + balance tests, API smoke test
 docs/DESIGN.md                design doc: systems, formulas, tables, schema, API, risks
@@ -1331,3 +1333,17 @@ The groundwork the rest of the December update builds on. Nothing new to play ye
 - **Tools**: `tools/sim.mjs --json`, `tools/simrecord.mjs` and its log `docs/sim/RESULTS.md`; `docs/MODES.md` lists every mode's board, seed rule and validation; `t()` (`src/ui/i18n.js`) for new text.
 - **Balance**: unchanged (`npm run sim`: 45, 48, 48, 48, 49, 53, avg 48.5, before and after).
 - Tests: `tests/dec-migrate.test.mjs`, `dec-settings`, `dec-rng`, `dec-quality`, `dec-offline`, `dec-sim`, and the content contract in `tests/content.test.mjs`.
+
+## Controls and input — v1.70.1
+
+Keyboard-only play, your own keys, and gamepads. Touch is unchanged.
+
+- **Keymap** (`src/ui/keys.js`): every keyboard action of a run (castle arts, tower picks, the plot cursor, pause, view…) and of Warrior mode, with its default keys, which are the 1.69 keys. `actionsFor(event, settings.keys, ctx)` turns a key press into actions; the battle (`PlaySession.keyAction`) and the Warrior (`src/ui/warrior.js`) read keys only through it. Keys typed into a text box never reach the game.
+- **Rebind screen** (Settings › Controls): tap a key, press the new one. A key another action of the same section uses is refused with a note naming it; Esc cancels, Backspace clears, "Default" and "Reset all keys" go back. Only changed actions are stored, in `settings.keys`. The help list (H or ?) and the key hints on the HUD show the keys as bound.
+- **Plot cursor** (`src/ui/cursor.js`): the arrows walk from plot to plot (the road, for a trap); Enter builds the picked tower there, or opens the plot's quick-build menu (arrows walk it, Enter builds), selects a tower or offers a ruin; U upgrades and S sells the tower under the cursor; Tab and Shift+Tab change the picked tower. A still gold ring marks it in 2D and 3D. Shift+arrows now turn the 3D view (the arrows alone move the cursor; in the wall view they still look round).
+- **Keyboard fire**: during a wave Tab targets the foe nearest the gate (again for the next), Space fires at it, hold Space to charge.
+- **Dialogs**: focus returns to the control that opened a dialog, or to the dialog beneath when that control has gone; in the boon, draft and encounter cards 1–9 move to a choice and Enter takes it.
+- **Gamepad** (`src/ui/input.js`): read from the battle's frame loop, and only once a controller has been seen. D-pad (or left stick) moves the cursor, A builds or opens, B backs out, X upgrades, Y sells, Start pauses, Back/View starts the wave, LB/RB slow down / speed up, LT/RT change tower. In a dialog the D-pad walks the buttons and A presses. It rumbles with the Vibration setting, and losing it mid-wave pauses the battle.
+- **Saves**: profile v2→v3 adds `settings.keys` (empty = the defaults); fixture `tests/fixtures/profile-1.70.0.json`.
+- **Balance**: unchanged (no numbers moved; the engine is untouched).
+- Tests: `tests/dec-input.test.mjs` (keymap, rebinding, the cursor, a keyboard-only run and a controller-only run that clear waves headless, rumble, dialogs), plus the v3 step in `tests/dec-migrate.test.mjs`.

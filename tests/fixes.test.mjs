@@ -1,5 +1,6 @@
 // v1.14.2 · Bug-fix and balance pass: each test pins one fixed behaviour.
 import { test } from 'node:test';
+import { TOWER_KEYS, actionFor, actionLabel } from '../src/ui/keys.js';
 import assert from 'node:assert/strict';
 import { Game } from '../src/game/engine.js';
 import * as eco from '../src/game/economy.js';
@@ -84,9 +85,7 @@ test('the early-call gold the HUD shows is what you get', () => {
 });
 
 test('every tower has a hotkey', () => {
-  const src = readFileSync(new URL('../src/ui/play.js', import.meta.url), 'utf8');
-  const line = src.split('\n').find((l) => l.startsWith('const HOTKEYS = '));
-  const keys = new Function('return ' + line.slice('const HOTKEYS = '.length, line.lastIndexOf('];') + 1))();
+  const keys = TOWER_KEYS;   // v1.70.1: the tower keys live in the keymap (src/ui/keys.js)
   assert.ok(keys.length >= TOWER_ORDER.length, `${keys.length} keys for ${TOWER_ORDER.length} towers`);
   assert.equal(new Set(keys).size, keys.length);
   for (const k of keys) assert.ok(!['q', 'e', 'z', 'x', 'c', 'v', 'p', 'h', 'f', 'u', 's', 'r', 'w', 'g', 'd', 'a', 'm', ' '].includes(k.toLowerCase()));
@@ -102,8 +101,8 @@ test('late towers earn their price: buffed numbers hold', () => {
 test('v1.15.1 mute switch: N is bound and listed, and the audio engine silences itself when muted', async () => {
   const fs = await import('node:fs');
   const play = fs.readFileSync(new URL('../src/ui/play.js', import.meta.url), 'utf8');
-  assert.match(play, /case 'n': this\.app\.toggleMute\(\)/);
-  assert.match(play, /K\('N', 'Mute or unmute/);
+  assert.match(play, /case 'mute': this\.app\.toggleMute\(\)/);
+  assert.equal(actionFor({ key: 'n' }, {}), 'mute'); assert.match(actionLabel('mute'), /^Mute or unmute/);   // the help list is built from the keymap
   const { audio } = await import('../src/game/audio.js');
   audio.set({ muted: true });
   assert.equal(audio.muted, true);

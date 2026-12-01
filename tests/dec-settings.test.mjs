@@ -12,7 +12,7 @@ const fixture = (n) => JSON.parse(read(`tests/fixtures/${n}.json`));
 
 test('settings: the schema is complete and its defaults are valid values of their own type', () => {
   for (const [k, sp] of Object.entries(SETTINGS_SCHEMA)) {
-    assert.ok(['num', 'bool', 'enum', 'str'].includes(sp.type), k);
+    assert.ok(['num', 'bool', 'enum', 'str', 'keys'].includes(sp.type), k);
     assert.deepEqual(clampSetting(sp, sp.def), sp.def, `${k}: default survives clamping`);
     if (sp.type === 'num') assert.ok(sp.min <= sp.def && sp.def <= sp.max, k);
   }

@@ -16,6 +16,7 @@ import { isNewMode, isLocalMode } from '../game/modes.js';
 import { isAssaultMode } from '../game/assault.js';
 import { CHAMP_CLASSES, masteryLevel } from '../game/champion.js';
 import { PROFILE_VERSION, migrateProfile, migrateRun, RUN_VERSION } from '../core/migrate.js';
+import { normalizeKeys } from '../ui/keys.js';
 
 const KEY = 'bastion.profile.v1';
 const RUN_KEY = 'bastion.run.v1';
@@ -40,7 +41,8 @@ function blankStats() {
 // ---- Settings schema (v1.70, DEC-006): every setting's type, default and limits in one table. ----
 // Loading clamps each value into its limits, puts back the default for a value of the wrong type or an unknown choice,
 // and drops keys this version does not know. A save that lacks a newer setting simply gains its default.
-// type: 'num' (min/max, `int` rounds), 'bool', 'enum' (one of `values`), 'str' (at most `max` characters).
+// type: 'num' (min/max, `int` rounds), 'bool', 'enum' (one of `values`), 'str' (at most `max` characters),
+// 'keys' (a keymap of overrides, cleaned by normalizeKeys: unknown actions and bad key names are dropped).
 export const SETTINGS_SCHEMA = {
   // Sound
   master: { type: 'num', def: 0.8, min: 0, max: 1 },
@@ -64,6 +66,7 @@ export const SETTINGS_SCHEMA = {
   heroAutoLook: { type: 'bool', def: true },
   cmdPrio: { type: 'enum', def: 'aim', values: ['aim', 'gate', 'tough', 'air'] },
   warAssist: { type: 'bool', def: true },
+  keys: { type: 'keys', def: {} },   // v1.70.1 (DEC-032): the player's own key bindings, only the changed actions (src/ui/keys.js)
   // Accessibility
   reducedMotion: { type: 'bool', def: false },
   colorblind: { type: 'bool', def: false },
@@ -76,10 +79,11 @@ export function clampSetting(spec, v) {
     case 'bool': return typeof v === 'boolean' ? v : spec.def;
     case 'enum': return spec.values.includes(v) ? v : spec.def;
     case 'str': return typeof v === 'string' && v.length <= spec.max ? v : spec.def;
+    case 'keys': return normalizeKeys(v);
     default: return spec.def;
   }
 }
-export const defaultSettings = () => Object.fromEntries(Object.entries(SETTINGS_SCHEMA).map(([k, sp]) => [k, sp.def]));
+export const defaultSettings = () => Object.fromEntries(Object.entries(SETTINGS_SCHEMA).map(([k, sp]) => [k, sp.type === 'keys' ? normalizeKeys(sp.def) : sp.def]));   // a fresh keymap object each time
 export function normalizeSettings(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   return Object.fromEntries(Object.entries(SETTINGS_SCHEMA).map(([k, sp]) => [k, clampSetting(sp, src[k])]));

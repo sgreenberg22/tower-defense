@@ -1,6 +1,6 @@
 // Tiny DOM helpers: h() builder, toasts, modals, formatting.
 import { audio } from '../game/audio.js';
-import { trapTarget, FOCUSABLE } from './focus.js';
+import { trapTarget, FOCUSABLE, returnTarget, pickIndex } from './focus.js';
 
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -89,10 +89,19 @@ export function modal(content, { wide = false, dismiss = true, onClose } = {}) {
   const titleEl = box.querySelector('h1, h2, h3') || box.querySelector('p');
   if (titleEl) { titleEl.id = titleEl.id || 'modal-title-' + (++modalSeq); box.setAttribute('aria-labelledby', titleEl.id); } else box.setAttribute('aria-label', 'Dialog');
   const opener = document.activeElement;   // where focus returns when the dialog closes
+  let done = false;
+  // Focus goes back to the opener; if the opener has gone (it sat in a dialog that closed), to the dialog now on top.
+  const giveBack = () => {
+    const top = root.lastElementChild?.querySelector?.('[role=dialog]');
+    const to = returnTarget([opener !== document.body ? opener : null, top?.querySelector(FOCUSABLE)]);
+    if (to) to.focus({ preventScroll: true });
+  };
   const close = () => {
+    if (done) return; done = true;
+    mo.disconnect();
     back.remove(); document.removeEventListener('keydown', onKey);
     // Return focus before onClose runs, so a dialog that opens another one from onClose keeps the focus it just took.
-    if (opener && opener !== document.body && opener.isConnected && opener.focus) opener.focus({ preventScroll: true });
+    giveBack();
     onClose && onClose();
   };
   // Several callers dismiss a modal by removing its element directly, which never reaches close(): let the key listener
@@ -102,6 +111,12 @@ export function modal(content, { wide = false, dismiss = true, onClose } = {}) {
     // Only the dialog on top answers Escape: with two open (pause, then settings) one press used to close both.
     if (e.key === 'Escape' && root.lastElementChild !== back) return;
     if (e.key === 'Escape' && dismiss) { e.stopPropagation(); close(); return; }
+    // 1–9 move to a choice in a dialog of choices (boons, draft, encounters); Enter takes it.
+    if (root.lastElementChild === back && !e.ctrlKey && !e.metaKey && !e.altKey && !/input|textarea|select/i.test(e.target?.tagName || '')) {
+      const picks = [...box.querySelectorAll('[data-pick]')].filter((b) => !b.disabled);
+      const i = pickIndex(e.key, picks.length);
+      if (i != null) { e.preventDefault(); picks[i].focus({ preventScroll: true }); return; }
+    }
     // Tab stays inside the topmost dialog.
     if (e.key === 'Tab' && root.lastElementChild === back) {
       const list = [...box.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
@@ -110,9 +125,16 @@ export function modal(content, { wide = false, dismiss = true, onClose } = {}) {
       else if (!list.length) e.preventDefault();
     }
   };
+  // A dialog removed straight from the page (not through close) still hands focus back, if nothing else has taken it.
+  const mo = new MutationObserver(() => {
+    if (back.isConnected) return;
+    mo.disconnect(); document.removeEventListener('keydown', onKey);
+    if (!done) { done = true; if (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected) giveBack(); }
+  });
   if (dismiss) back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
   document.addEventListener('keydown', onKey);
   root.append(back);
+  mo.observe(root, { childList: true });
   const f = box.querySelector('button, input, [tabindex]');
   if (f) setTimeout(() => f.focus({ preventScroll: true }), 30);
   return { close, el: box };

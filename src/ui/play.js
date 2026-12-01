@@ -30,8 +30,13 @@ import { blessingRows } from './blessings.js';
 import { HeroControls } from './herocontrols.js';
 import { CommanderControls } from './commander.js';
 import { WarriorControls, wireWarrior } from './warrior.js';
+import { actionsFor, keyName, keyBase, isTypingTarget, keyLabel, keysLabel, actionLabel, resolveKeymap, ACTIONS, TOWER_KEYS } from './keys.js';
+import { runAction, isDir, aimPoint } from './cursor.js';
+import { PadReader, pauseOnPadLoss, rumble, focusStep } from './input.js';
+import { setRumble } from './haptics.js';
+import { FOCUSABLE } from './focus.js';
+import { t } from './i18n.js';
 const BOON_BY_ID = Object.fromEntries(BOONS.map((b) => [b.id, b]));
-const HOTKEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']', ';', "'", ',', '.'];   // one per tower in TOWER_ORDER
 const AUTO_DELAY = 4;
 const TARGET_MODES = [['first', 'First'], ['last', 'Last'], ['strong', 'Strong'], ['close', 'Close']];
 
@@ -46,6 +51,16 @@ const WEATHER_ICON = { sandstorm: '🌪', blizzard: '❄', meteors: '☄', steal
 // Touch tuning. A fingertip is wide: TOUCH_PICK is how far from a foe a press may land and still start a shot, TAP_REACH how far
 // a quick tap will reach for the nearest foe, and HOLD_MS how long to hold a tower to open its menu in the middle of a wave.
 const TOUCH_PICK = 1.3, TAP_REACH = 2.4, HOLD_MS = 380, RUIN_HOLD_MS = 900;   // unclaimed land needs a deliberate long press mid-wave, so a shooting tap never opens its menu
+
+// A controller moving the focus marks the element too: a window without system focus (or a browser that decides the focus
+// came from a pointer) would otherwise show no ring at all.
+function padFocus(el) {
+  if (!el) return;
+  document.querySelectorAll('[data-pad-focus]').forEach((o) => o.removeAttribute('data-pad-focus'));
+  el.setAttribute('data-pad-focus', '');
+  el.focus({ preventScroll: true, focusVisible: true });
+  el.addEventListener('blur', () => el.removeAttribute('data-pad-focus'), { once: true });
+}
 
 // Pointer capture throws for pointers the browser no longer tracks (and for synthetic ones): never let that break a tap.
 const safeCapture = (el, id) => { try { el.setPointerCapture?.(id); } catch { /* not capturable */ } };
@@ -74,7 +89,12 @@ export class PlaySession {
     this.cache = {};
     this.touchGhost = null;
     this.alive = true;
+    this.ks = { cursor: null, target: null };   // v1.70.1: the keyboard/gamepad plot cursor and the foe Tab targeted
   }
+
+  // The current label of an action's first key (the player may have rebound it), '' when it has none.
+  k(id) { const keys = resolveKeymap(this.p.settings.keys)[id]; return keys?.length ? keyLabel(keys[0]) : ''; }
+  artKey(id) { const i = this.game.loadout.indexOf(id); return i < 0 ? '' : this.k('art' + (i + 1)); }
 
   start() {
     document.getElementById('screen').replaceChildren();
@@ -156,6 +176,7 @@ export class PlaySession {
     document.removeEventListener('visibilitychange', this.onVis);
     window.removeEventListener('keydown', this.onKey);
     this.inputAc?.abort();
+    setRumble(null); this.pad = null; document.body.classList.remove('pad-nav');
     this.ovAc?.abort();
     document.getElementById('toolrow').replaceChildren(); document.getElementById('toolrow').hidden = true;
     document.documentElement.style.removeProperty('--map-top');
@@ -315,6 +336,13 @@ export class PlaySession {
     this.fx.update(dt);
     this.moodT = (this.moodT || 0) - dt;
     if (this.moodT <= 0) { this.moodT = 0.3; this.updateMood(); }
+    if (this.pad) for (const it of this.pad.poll(t)) this.padIntent(it);
+    // the keyboard's charge follows its target; the cursor and the targeted foe are drawn as still rings
+    const kt = this.ks.target;
+    if (kt && (kt.dead || g.phase !== 'wave')) this.ks.target = null;
+    if (this.charge?.kb && this.ks.target) { const p = aimPoint(this.ks.target); this.charge.x = p.x; this.charge.y = p.y; }
+    this.renderer.cursor = this.ks.cursor && !this.renderer.isWall && !g.champ && !g.over ? this.ks.cursor : null;
+    this.renderer.mark = this.ks.target;
     if (this.charge) this.renderer.charge = { x: this.charge.x, y: this.charge.y, amount: this.chargeAmount() };
     else this.renderer.charge = null;
     this.renderer.selected = this.selected;
@@ -363,9 +391,9 @@ export class PlaySession {
     e.castleBar = bar(1, 'moss'); e.wallBar = bar(1, 'gold');
     e.gold = h('span'); e.score = h('span'); e.clock = h('span');
     e.speed = h('span', {}, '1×');
-    e.speedBtn = h('button', { class: 'btn small', title: 'Game speed (F)', onclick: () => this.cycleSpeed() }, e.speed, kbd('F'));
+    e.speedBtn = h('button', { class: 'btn small', title: `Game speed (${this.k('speed')})`, onclick: () => this.cycleSpeed() }, e.speed, kbd(this.k('speed')));
     hud.replaceChildren(
-      h('button', { class: 'btn small ghost', 'aria-label': 'Pause menu', title: 'Pause (P)', onclick: () => this.pause() }, '❚❚', kbd('P')),
+      h('button', { class: 'btn small ghost', 'aria-label': 'Pause menu', title: `Pause (${this.k('pause')})`, onclick: () => this.pause() }, '❚❚', kbd(this.k('pause'))),
       h('button', { class: 'btn small ghost view-btn', 'aria-label': 'Change view: classic, or 3D at three camera angles', title: 'View (V)', onclick: () => this.cycleView() }, '🌄 3D'),
       e.heroBtn = h('button', { class: 'btn small ghost hero-view-btn', 'aria-label': this.game.cmdr ? 'Wall: your place on the castle wall, in first person' : 'Hero: first-person view from the castle wall', title: this.game.cmdr ? 'Your place on the wall, in first person (Y)' : 'First-person Hero view (Y)', onclick: () => this.toggleHero() }, this.game.cmdr ? '🎖 Wall' : '🏹 Hero'),
       h('button', { class: 'btn small ghost rot-btn', 'aria-label': 'Rotate the 3D view left', title: 'Rotate view (← →, middle-drag, or two fingers; ↑ resets)', onclick: () => this.renderer.setYaw?.((this.renderer.yaw || 0) - 0.3, this.game) }, '⟲'),
@@ -375,7 +403,7 @@ export class PlaySession {
       e.goldBox = h('div', { class: 'hud-stat gold', title: 'Gold' }, '⛁ ', e.gold),
       e.clockBox = h('div', { class: 'hud-stat clock', title: 'Time on the clock', hidden: !this.game.special }, h('span', { class: 'lbl' }, 'TIME'), e.clock),
       h('div', { class: 'hud-stat', title: 'Score' }, h('span', { class: 'lbl' }, 'SCORE'), e.score),
-      h('div', { class: 'hud-right' }, this.app.muteButton('ghost'), h('button', { class: 'btn small ghost keys-btn', title: 'Controls (H or ?)', onclick: () => this.showHelp() }, '⌨ Keys', kbd('?')), e.speedBtn),
+      h('div', { class: 'hud-right' }, this.app.muteButton('ghost'), h('button', { class: 'btn small ghost keys-btn', title: `Controls (${keysLabel(resolveKeymap(this.p.settings.keys).help, ' or ')})`, onclick: () => this.showHelp() }, '⌨ Keys', kbd(this.k('help'))), e.speedBtn),
       // Phones: a fixed-height second line for the next-wave preview, the foes left and any weather, so nothing floats over the map
       // and the bar never changes height.
       e.strip = h('div', { class: 'hud-strip' }, e.left = h('span', { class: 'left' })),
@@ -391,7 +419,7 @@ export class PlaySession {
     e.abil = {};
     this.el.abilBar?.classList.toggle('many', this.game.loadout.length > 4);
     return this.game.loadout.map((id) => {
-      const A = ABILITIES[id], key = this.game.abilityKey(id);
+      const A = ABILITIES[id], key = this.artKey(id);
       const b = h('button', { class: 'abil', title: `${A.name} (${key}) — ${A.desc}`, 'aria-label': `${A.name} (${key}). ${A.desc}`, onclick: (ev) => { ev.stopPropagation(); this.triggerAbility(id); } },
         h('span', { class: 'ic' }, A.icon), h('span', { class: 'nm' }, A.name), h('span', { class: 'key', 'data-k': key }), h('i', { class: 'cd' }), h('i', { class: 'on' }));
       e.abil[id] = b;
@@ -446,15 +474,15 @@ export class PlaySession {
       const cv = h('canvas');
       drawIcon(cv, 'tower', id, { size: 44 });
       const b = h('button', { class: 'tbtn', 'aria-label': def.name, title: `${def.name} — ${def.desc}${this.game?.seaSiege && navalHullNote(id) ? ' · ' + navalHullNote(id) : ''}`, onclick: () => this.selectBuild(id) },
-        h('span', { class: 'k', 'data-k': HOTKEYS[i] || '' }), cv, h('span', { class: 'c' }));
+        h('span', { class: 'k', 'data-k': this.k('tower' + (i + 1)) }), cv, h('span', { class: 'c' }));
       e.tbtns[id] = b;
       e.towerBar.append(b);
     });
-    e.war = h('button', { class: 'btn small blue', title: 'Repairs & Armory (W)', onclick: () => this.togglePanel('war') }, '⚒ War Room', kbd('W'));
+    e.war = h('button', { class: 'btn small blue', title: `Repairs & Armory (${this.k('war')})`, onclick: () => this.togglePanel('war') }, '⚒ War Room', kbd(this.k('war')));
     e.garLbl = h('span', {}, '0/4');
-    e.gar = h('button', { class: 'btn small blue gar-btn', title: 'Garrison: train troops and send them out (G)', onclick: () => this.togglePanel('garrison') }, '⚔', h('span', { class: 'gar-word' }, ' Garrison'), ' ', e.garLbl, kbd('G'));
-    e.start = h('button', { class: 'btn gold start-btn', title: 'Start the wave (Space)', onclick: () => this.startWave() }, h('span', {}, 'Start wave'), h('small', {}), kbd('Space'));
-    e.auto = h('button', { class: 'btn small auto-btn', 'aria-pressed': String(!!this.p.settings.autoWave), title: 'Auto-start: the next wave starts by itself a few seconds after each clear (A)', onclick: () => this.toggleAuto(), 'aria-label': 'Auto-start waves' }, '⏩', h('span', { class: 'lbl' }, ' Auto'), kbd('A'));
+    e.gar = h('button', { class: 'btn small blue gar-btn', title: `Garrison: train troops and send them out (${this.k('garrison')})`, onclick: () => this.togglePanel('garrison') }, '⚔', h('span', { class: 'gar-word' }, ' Garrison'), ' ', e.garLbl, kbd(this.k('garrison')));
+    e.start = h('button', { class: 'btn gold start-btn', title: `Start the wave (${this.k('startWave')})`, onclick: () => this.startWave() }, h('span', {}, 'Start wave'), h('small', {}), kbd(this.k('startWave')));
+    e.auto = h('button', { class: 'btn small auto-btn', 'aria-pressed': String(!!this.p.settings.autoWave), title: `Auto-start: the next wave starts by itself a few seconds after each clear (${this.k('auto')})`, onclick: () => this.toggleAuto(), 'aria-label': 'Auto-start waves' }, '⏩', h('span', { class: 'lbl' }, ' Auto'), kbd(this.k('auto')));
     e.cmd = this.game.cmdr   // Commander Mode: you command; your engineers build (tap for their orders)
       ? h('button', { class: 'cmd-line', type: 'button', hidden: true, title: 'Your engineers build and mend by themselves. Tap to give them orders (O).', onclick: () => this.cmdCtl?.showOrders() }, h('b', {}, '🛠 Engineers'), h('span', {}, 'Reading the first wave…'))
       : h('div', { class: 'cmd-line', role: 'status', hidden: true }, h('b', {}, '🎖 Commander'), h('span', {}, 'Reading the first wave…'));
@@ -1190,6 +1218,10 @@ export class PlaySession {
     this.speed = this.speed >= 4 ? 1 : this.speed + 1;
     const st = this.p.settings; st.speed = this.speed; st.rememberSpeed = true; saveProfile(this.p);
   }
+  setSpeed(n) {
+    this.speed = Math.max(1, Math.min(4, n | 0));
+    const st = this.p.settings; st.speed = this.speed; st.rememberSpeed = true; saveProfile(this.p);
+  }
 
   selectBuild(id) {
     const g = this.game;
@@ -1416,7 +1448,7 @@ export class PlaySession {
 
   towerPanel(t) {
     const g = this.game, def = TOWERS[t.type], s = t.stats || {};
-    const close = h('button', { class: 'btn small ghost', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => this.clearSelection() }, '✕', kbd('Esc'));
+    const close = h('button', { class: 'btn small ghost', 'aria-label': 'Close', title: `Close (${this.k('cancel')})`, onclick: () => this.clearSelection() }, '✕', kbd(this.k('cancel')));
     const title = def.name + (t.spec ? ` · ${def.specs[t.spec].name}` : '');
     const tierTxt = t.mastery ? `Tier 5 · Mastery ★${t.mastery}` : `Tier ${t.tier}`;
     const rows = [];
@@ -1509,8 +1541,8 @@ export class PlaySession {
       if (pv) acts.push(h('div', { class: 'upg-preview' }, pv.map(([k, a, b]) => h('span', {}, `${k} `, h('b', {}, a), ' → ', h('b', { class: 'up' }, b)))));
       const maxN = t.tier >= TIER.max ? this.maxBuyable(t) : 0;
       acts.push(h('div', { class: 'row', style: { marginTop: '.3rem', flexWrap: 'nowrap' } },
-        h('button', { class: 'btn gold wide', disabled: !g.canUpgrade(t), title: 'U', onclick: () => { g.upgrade(t); this.renderPanel(); } }, lbl, h('span', { class: 'cost' }, '⛁ ' + fmt(cost)), kbd('U')),
-        t.tier >= TIER.max ? h('button', { class: 'btn gold max-btn', disabled: maxN < 2, title: 'Buy as many Mastery stars as your gold allows (M)', onclick: () => { this.buyMax(t); this.renderPanel(); } }, maxN >= 2 ? `+${maxN}★` : 'Max', kbd('M')) : null));
+        h('button', { class: 'btn gold wide', disabled: !g.canUpgrade(t), title: this.k('upgrade'), onclick: () => { g.upgrade(t); this.renderPanel(); } }, lbl, h('span', { class: 'cost' }, '⛁ ' + fmt(cost)), kbd(this.k('upgrade'))),
+        t.tier >= TIER.max ? h('button', { class: 'btn gold max-btn', disabled: maxN < 2, title: `Buy as many Mastery stars as your gold allows (${this.k('max')})`, onclick: () => { this.buyMax(t); this.renderPanel(); } }, maxN >= 2 ? `+${maxN}★` : 'Max', kbd(this.k('max'))) : null));
     }
     const same = g.upgradableOf(t.type);
     if (same >= 2 && t.tier < TIER.max - 1) acts.push(h('div', { class: 'row', style: { marginTop: '.3rem' } },
@@ -1518,11 +1550,11 @@ export class PlaySession {
     const row = h('div', { class: 'row', style: { marginTop: '.5rem' } });
     if (t.hp < t.maxHp) {
       const rc = g.towerRepairCost(t);
-      row.append(h('button', { class: 'btn small moss', disabled: !g.canRepair() || g.gold < rc, title: g.canRepair() ? 'Repair (R)' : 'Repairs happen between waves', onclick: () => { g.repairTower(t); this.renderPanel(); } }, `Repair ⛁ ${fmt(rc)}`, kbd('R')));
+      row.append(h('button', { class: 'btn small moss', disabled: !g.canRepair() || g.gold < rc, title: g.canRepair() ? `Repair (${this.k('repair')})` : 'Repairs happen between waves', onclick: () => { g.repairTower(t); this.renderPanel(); } }, `Repair ⛁ ${fmt(rc)}`, kbd(this.k('repair'))));
     }
     row.append(h('span', { class: 'spacer' }));
     const arming = this.sellArm && this.sellArm.t === t && performance.now() < this.sellArm.until;
-    row.append(h('button', { class: 'btn small red' + (arming ? ' pulse' : ''), title: 'Sell (S)', onclick: () => this.trySell(t) }, g.puzzle ? (g.started ? 'Siege under way' : `Remove · +${g.siegeCost(t.type)} pts`) : arming ? `Tap again to sell +${fmt(g.sellValue(t))}` : `Sell +${fmt(g.sellValue(t))}`, kbd('S')));
+    row.append(h('button', { class: 'btn small red' + (arming ? ' pulse' : ''), title: `Sell (${this.k('sell')})`, onclick: () => this.trySell(t) }, g.puzzle ? (g.started ? 'Siege under way' : `Remove · +${g.siegeCost(t.type)} pts`) : arming ? `Tap again to sell +${fmt(g.sellValue(t))}` : `Sell +${fmt(g.sellValue(t))}`, kbd(this.k('sell'))));
     acts.push(row);
     kids.push(h('div', { class: 'panel-actions' }, acts));
     return h('div', { class: 'plaque' }, kids);
@@ -1710,7 +1742,7 @@ export class PlaySession {
     const out = G.units.some((u) => u.state === 'out');
     const tend = g.tendCost();
     kids.push(h('div', { class: 'row gar-orders' },
-      h('button', { class: 'btn small gold', disabled: !G.units.length, onclick: () => this.deployToggle() }, out ? 'Recall all' : 'Deploy all', kbd('D')),
+      h('button', { class: 'btn small gold', disabled: !G.units.length, onclick: () => this.deployToggle() }, out ? 'Recall all' : 'Deploy all', kbd(this.k('deploy'))),
       h('button', { class: 'btn small moss', disabled: tend <= 0 || g.gold < tend, title: 'Mend every wounded troop in the keep right now', onclick: () => { if (g.tendWounds()) audio.play('repair'); this.renderPanel(); } }, tend > 0 ? `Tend wounds ⛁ ${fmt(tend)}` : 'All healthy')));
     // training
     kids.push(h('div', { class: 'section-label' }, 'Train'));
@@ -1765,12 +1797,12 @@ export class PlaySession {
     const pick = (id) => { g.chooseDraft(id); this.draftModal.close(); this.draftModal = null; this.refreshAfford(); };
     const cards = g.draft.offer.map((id, i) => {
       const S = DRAFT_SPECIALS[id];
-      if (S) return h('button', { class: 'boon rare draft-card special', style: { animationDelay: i * 0.07 + 's' }, onclick: () => pick(id) },
+      if (S) return h('button', { class: 'boon rare draft-card special', 'data-pick': true, 'aria-keyshortcuts': String(i + 1), style: { animationDelay: i * 0.07 + 's' }, onclick: () => pick(id) },
         h('span', { class: 'draft-sp', 'aria-hidden': 'true' }, S.icon), h('span', { class: 'r' }, 'SPECIAL ORDER'), h('span', { class: 'n' }, S.name),
         h('span', { class: 'd' }, id === 'sp_chest' ? `+⛁ ${S.gold(g.wave)} for the treasury.` : S.desc));
       const cv = h('canvas'); drawIcon(cv, 'tower', id, { size: 56 });
       const have = g.draft.hand[id] || 0;
-      return h('button', { class: 'boon common draft-card', style: { animationDelay: i * 0.07 + 's' }, onclick: () => pick(id) },
+      return h('button', { class: 'boon common draft-card', 'data-pick': true, 'aria-keyshortcuts': String(i + 1), style: { animationDelay: i * 0.07 + 's' }, onclick: () => pick(id) },
         cv, h('span', { class: 'n' }, TOWERS[id].name), h('span', { class: 'd' }, TOWERS[id].desc), have ? h('span', { class: 'stk' }, `In hand: ${have}`) : null);
     });
     this.draftModal = modal([h('h2', {}, 'Draft a tower'), h('p', { class: 'muted' }, 'Each card lets you build one tower of that kind, free. Gold buys upgrades, plots, repairs and troops.'), h('div', { class: 'boons' }, cards)], { wide: true, dismiss: false });
@@ -1794,8 +1826,8 @@ export class PlaySession {
       h('div', { class: 'enc-head' }, h('span', { class: 'enc-ico', 'aria-hidden': 'true' }, E.icon), h('h2', {}, E.name)),
       h('p', { class: 'muted' }, E.text),
       h('div', { class: 'enc-choices' },
-        h('button', { class: 'btn gold', disabled: short, onclick: () => go('a') }, label(E.a), short ? h('small', {}, ` (you have ⛁ ${fmt(Math.floor(g.gold))})`) : null),
-        h('button', { class: 'btn', onclick: () => go('b') }, label(E.b))),
+        h('button', { class: 'btn gold', 'data-pick': true, 'aria-keyshortcuts': '1', disabled: short, onclick: () => go('a') }, label(E.a), short ? h('small', {}, ` (you have ⛁ ${fmt(Math.floor(g.gold))})`) : null),
+        h('button', { class: 'btn', 'data-pick': true, 'aria-keyshortcuts': short ? '1' : '2', onclick: () => go('b') }, label(E.b))),
       h('p', { class: 'muted', style: { fontSize: '.8rem', margin: '.5rem 0 0' } }, 'Close this to decide later: the offer waits until you call the wave.'),
     ], { onClose: () => { this.encModal = null; } });
   }
@@ -1807,7 +1839,7 @@ export class PlaySession {
     const cards = g.boonOffer.map((id, i) => {
       const b = BOON_BY_ID[id];
       const have = g.boon(id);
-      return h('button', { class: 'boon ' + b.rarity, style: { animationDelay: i * 0.07 + 's' }, onclick: () => pick(id) },
+      return h('button', { class: 'boon ' + b.rarity, 'data-pick': true, 'aria-keyshortcuts': String(i + 1), style: { animationDelay: i * 0.07 + 's' }, onclick: () => pick(id) },
         h('span', { class: 'r' }, b.rarity.toUpperCase() + (b.mode === 'warrior' ? ' · ⚔ WARRIOR' : '')), h('span', { class: 'n' }, b.name), h('span', { class: 'd' }, b.desc),
         have ? h('span', { class: 'stk' }, `You have ${have}/${b.stack}`) : null);
     });
@@ -1851,7 +1883,11 @@ export class PlaySession {
   showHelp() {
     this.paused = true; audio.setPaused(true);
     const K = (k, d) => [h('span', { class: 'kbd' }, k), h('span', {}, d)];
-    const abil = this.game.loadout.flatMap((id) => K(this.game.abilityKey(id), `${ABILITIES[id].name}: ${ABILITIES[id].desc}`));
+    // v1.70.1 (DEC-055): the list is built from the keymap, so a rebound key shows as the player set it.
+    const map = resolveKeymap(this.p.settings.keys), g = this.game;
+    const abil = g.loadout.flatMap((id, i) => K(keysLabel(map['art' + (i + 1)]), `${ABILITIES[id].name}: ${ABILITIES[id].desc}`));
+    const towers = TOWER_ORDER.map((id, i) => (map['tower' + (i + 1)] || [])[0]).filter(Boolean).map(keyLabel).join(' ');
+    const rows = (group) => ACTIONS.filter((a) => a.ctx === (group === 'warrior' ? 'warrior' : 'battle') && a.group === group).flatMap((a) => K(keysLabel(map[a.id]), actionLabel(a.id)));
     modal([
       h('h2', {}, 'How to play'),
       h('p', {}, 'Towers stand on stone plots beside the road. You start with a few; tap rubble to claim more, each claim dearer than the last. With limited plots, upgrades and the right mix win: at tier 4 choose a specialization, then keep buying Mastery stars.'),
@@ -1859,16 +1895,13 @@ export class PlaySession {
       h('p', {}, 'Click or tap enemies to shoot your own weapon. Aim at heads for headshots. Hold to charge a piercing power shot. Hits build your combo; misses break it. Your own kills earn bonus gold and double points. On a touch screen a quick tap during a wave always shoots, so menus never pop up by accident: hold a tower to open its menu mid-wave.'),
       h('p', {}, 'The Garrison trains troops with gold and time. Elite troops also cost Valor, which you earn from points (combos and your own kills pay most). Troops fight where you send them, level up as they win, and are gone for good if they fall. Pull the wounded back, or keep a Cleric close.'),
       h('p', {}, 'Leaking enemies hit the wall first, then the keep. Flyers skip the road and the wall, so build anti-air. Between waves: repair, upgrade your weapon in the War Room, and start early for bonus gold.'),
-      h('h3', {}, 'Keyboard'),
+      h('h3', {}, t('keys.title')),
       h('div', { class: 'keys-table' },
         ...abil,
-        ...K('1–9', `Pick a tower to build (${HOTKEYS.slice(9).join(' ')} for the rest)`),
-        ...K('Space', 'Start the next wave early for bonus gold'),
-        ...K('U', 'Upgrade the selected tower'), ...K('S', 'Sell the selected tower'), ...K('R', 'Repair the selected tower, or the wall and towers'),
-        ...K('W', 'Open the War Room (repairs and weapon upgrades)'),
-        ...K('G', 'Open the Garrison: train troops, send them out, set their orders'), ...K('D', 'Send the whole garrison out, or call it home'),
-        ...K('A', 'Auto-start waves on or off'), ...K('M', 'Buy as many Mastery stars as you can afford'),
-        ...K('F', 'Cycle game speed (1× to 4×)'), ...K('B', 'Foe guide (also in the pause menu)'), ...K('N', 'Mute or unmute music and sounds'), ...K('P', 'Pause'), ...K('Esc', 'Cancel / close a panel'), ...K('Ctrl+Z', 'Undo the last build, sale or upgrade (a few seconds)'), ...K('H or ?', 'Show this list')),
+        ...K(towers || '—', 'Pick a tower to build, in build-bar order'),
+        ...rows('cursor'), ...rows('battle'), ...rows('view'), ...(g.champ ? rows('warrior') : [])),
+      h('p', { class: 'muted small-print' }, 'Change any key in Settings › Controls.'),
+      h('h3', {}, t('pad.title')), h('p', { class: 'muted small-print' }, t('pad.help')),
     ], { onClose: () => { this.paused = false; audio.setPaused(false); this.last = performance.now(); } });
   }
 
@@ -2112,39 +2145,193 @@ export class PlaySession {
     }, opt);
     cv.addEventListener('pointercancel', () => { this.charge = null; }, opt);
 
+    // v1.70.1 (DEC-031): keys go through the keymap (src/ui/keys.js), so every one can be rebound in Settings › Controls.
+    // A text box keeps its keys; an open dialog keeps them too (it has its own: Esc, Tab, 1–9, Enter).
     this.onKey = (e) => {
-      if (e.target.closest && e.target.closest('input, textarea')) return;
+      if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return;
       if (document.querySelector('.modal-back')) return;
-      const g = this.game;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { if (this.doUndo()) e.preventDefault(); return; }
-      const slot = ART_KEYS.indexOf(e.key.toUpperCase());
-      if (slot >= 0 && !e.ctrlKey && !e.metaKey && !e.altKey && g.loadout[slot]) { this.triggerAbility(g.loadout[slot]); e.preventDefault(); return; }
-      const i = HOTKEYS.indexOf(e.key);
-      if (i >= 0 && TOWER_ORDER[i]) { this.selectBuild(TOWER_ORDER[i]); e.preventDefault(); return; }
-      switch (e.key.toLowerCase()) {
-        case ' ': e.preventDefault(); this.startWave(); break;
-        case 'escape': this.cancel(); break;
-        case 'p': this.pause(); break;
-        case 'b': this.foeGuide(); break;
-        case 'v': this.cycleView(); break;
-        case 'y': this.toggleHero(); break;
-        case 'arrowleft': if (this.renderer.isWall) { this.renderer.lookBy(-0.12, 0, g); e.preventDefault(); } else if (this.renderer.setYaw) { this.renderer.setYaw((this.renderer.yaw || 0) - 0.15, g); e.preventDefault(); } break;
-        case 'arrowright': if (this.renderer.isWall) { this.renderer.lookBy(0.12, 0, g); e.preventDefault(); } else if (this.renderer.setYaw) { this.renderer.setYaw((this.renderer.yaw || 0) + 0.15, g); e.preventDefault(); } break;
-        case 'arrowdown': case 'arrowup': if (this.renderer.isWall) { this.renderer.lookBy(0, e.key.toLowerCase() === 'arrowup' ? 0.08 : -0.08, g); e.preventDefault(); } else if (this.renderer.setYaw) { this.renderer.setYaw(0, g); e.preventDefault(); } break;
-        case 'h': case '?': this.showHelp(); break;
-        case 'n': this.app.toggleMute(); break;
-        case 'f': this.cycleSpeed(); break;
-        case 'u': if (this.selected && !g.free) { if (this.selected.tier === TIER.max - 1) this.renderPanel(); else g.upgrade(this.selected); this.renderPanel(); } break;
-        case 's': if (this.selected && !g.free) this.trySell(this.selected); break;
-        case 'r': if (this.selected) g.repairTower(this.selected); else if (g.canRepair()) { g.repairWall(); g.repairAllTowers(); } this.renderPanel(); break;
-        case 'w': if (!g.free) this.togglePanel('war'); break;
-        case 'g': this.togglePanel('garrison'); break;
-        case 'd': this.deployToggle(); break;
-        case 'a': if (!g.free) this.toggleAuto(); break;
-        case 'm': if (this.selected && this.selected.tier >= TIER.max) { this.buyMax(this.selected); this.renderPanel(); } break;
+      const acts = actionsFor(e, this.p.settings.keys, 'battle');
+      if (!acts.length) return;
+      // the quick-build menu has the focus: the arrows walk along it and Enter presses the focused tower (the browser's own)
+      if (this.quick && e.target?.closest?.('.qb')) {
+        if (isDir(acts[0])) { e.preventDefault(); this.focusQuick(acts[0]); return; }
+        if (acts.includes('confirm')) return;
       }
+      // Enter on a focused button presses that button, as everywhere else on the page
+      if (acts[0] === 'confirm' && e.target?.closest?.('button, a[href], [role=button], [role=tab], select, summary')) return;
+      for (const a of acts) if (this.keyAction(a, e)) { e.preventDefault(); return; }
     };
     window.addEventListener('keydown', this.onKey);
+    // Space held during a wave charges the shot; letting go fires it.
+    window.addEventListener('keyup', (e) => {
+      if (!this.charge?.kb) return;
+      const fire = resolveKeymap(this.p.settings.keys).fire.map(keyBase);
+      if (fire.includes(keyBase(keyName(e)))) { e.preventDefault(); this.kbFireUp(); }
+    }, opt);
+    window.addEventListener('blur', () => { if (this.charge?.kb) this.charge = null; }, opt);
+    // DEC-040/046: a controller is read in the frame loop while this run lasts; losing it mid-wave pauses the battle.
+    if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
+      this.pad = new PadReader(navigator);
+      window.addEventListener('pointerdown', () => document.body.classList.remove('pad-nav'), { capture: true, signal: ac.signal });
+      const hook = () => setRumble(this.pad.live ? (kind) => rumble(this.pad.pad, kind) : null);
+      hook();
+      window.addEventListener('gamepadconnected', () => { this.pad.connected(); hook(); }, opt);
+      window.addEventListener('gamepaddisconnected', () => {
+        const used = this.pad.used;
+        if (!this.pad.disconnected()) return;
+        hook();
+        if (pauseOnPadLoss({ phase: this.game.phase, paused: this.paused, over: this.game.over, used })) { this.pause(); toast(t('pad.lost'), { key: 'padlost', ms: 6000 }); }
+      }, opt);
+    }
+  }
+
+  // One keyboard action. True when it was taken (the key is then the game's); false lets the next action on the same key try.
+  keyAction(a, e) {
+    const g = this.game, r = this.renderer;
+    const art = /^art(\d)$/.exec(a);
+    if (art) { const id = g.loadout[Number(art[1]) - 1]; if (!id || e.ctrlKey || e.metaKey || e.altKey) return false; this.triggerAbility(id); return true; }
+    const tw = /^tower(\d+)$/.exec(a);
+    if (tw) { const id = TOWER_ORDER[Number(tw[1]) - 1]; if (!id) return false; this.selectBuild(id); this.syncCursorGhost(); return true; }
+    if (isDir(a)) {
+      if (r.isWall) { const L = { left: [-0.12, 0], right: [0.12, 0], up: [0, 0.08], down: [0, -0.08] }[a]; r.lookBy(L[0], L[1], g); return true; }
+      if (g.champ) return false;
+      this.cursorAction(a); return true;
+    }
+    const turn = (d) => { if (r.isWall) { r.lookBy(d * 0.8, 0, g); return true; } if (!r.setYaw) return false; r.setYaw(d ? (r.yaw || 0) + d : 0, g); return true; };
+    switch (a) {
+      case 'startWave': if (g.phase !== 'build' || g.over) return false; this.startWave(); return true;
+      case 'fire': return this.kbFireDown(e);
+      case 'target': if (this.placing || g.phase !== 'wave' || g.over || !this.focusFree()) return false; this.cursorAction('target'); return true;
+      case 'nextTower': case 'prevTower': if (!this.placing || !this.focusFree()) return false; this.cursorAction(a); return true;
+      case 'confirm': case 'sell': this.cursorAction(a); return true;
+      case 'upgrade': this.cursorAction(a); return true;
+      case 'cancel': this.cancel(); return true;
+      case 'pause': this.pause(); return true;
+      case 'foeGuide': this.foeGuide(); return true;
+      case 'view': this.cycleView(); return true;
+      case 'hero': this.toggleHero(); return true;
+      case 'turnLeft': return turn(-0.15);
+      case 'turnRight': return turn(0.15);
+      case 'turnReset': return turn(0);
+      case 'help': this.showHelp(); return true;
+      case 'mute': this.app.toggleMute(); return true;
+      case 'speed': this.cycleSpeed(); return true;
+      case 'repair': if (this.selected) g.repairTower(this.selected); else if (g.canRepair()) { g.repairWall(); g.repairAllTowers(); } this.renderPanel(); return true;
+      case 'war': if (!g.free) this.togglePanel('war'); return true;
+      case 'garrison': this.togglePanel('garrison'); return true;
+      case 'deploy': this.deployToggle(); return true;
+      case 'auto': if (!g.free) this.toggleAuto(); return true;
+      case 'max': { const t = this.selected; if (t && t.tier >= TIER.max) { this.buyMax(t); this.renderPanel(); } return true; }
+      case 'undo': return this.doUndo();
+      default: return false;
+    }
+  }
+  // Tab belongs to the game only while nothing on the page has the focus (so it still walks the buttons otherwise).
+  focusFree() { const a = document.activeElement; return !a || a === document.body || a === this.canvas || a === document.documentElement; }
+
+  // The plot cursor and the actions that work on it (src/ui/cursor.js), then what the player sees of the result.
+  cursorAction(a) {
+    const g = this.game;
+    const st = { cursor: this.ks.cursor, placing: this.placing, selected: this.selected, target: this.ks.target, sticky: !!this.p.settings.stickyBuild };
+    const out = runAction(g, st, a);
+    this.ks.cursor = st.cursor; this.ks.target = st.target;
+    const at = (text, color = '#ffb3a8') => { const c = this.ks.cursor; if (c) this.fx.text(c.x + 0.5, c.y, text, { color, size: 0.26 }); };
+    switch (out.did) {
+      case 'move': this.closeQuick(); this.syncCursorGhost(); if (!this.cursorHinted) { this.cursorHinted = true; toast(t(this.placing ? 'cursor.placing' : 'cursor.hint', { name: TOWERS[this.placing]?.name || '', confirm: this.k('confirm'), upgrade: this.k('upgrade'), sell: this.k('sell') }), { key: 'cursorhint', ms: 3200 }); } break;
+      case 'build': {
+        this.touchGhost = null;
+        if (g.freeSetup()) at('Free · full mastery', '#ffd666');
+        this.placing = st.placing;
+        if (!this.placing) { this.renderer.ghost = null; this.selected = out.tower; this.panelMode = 'tower'; this.renderPanel(); }
+        this.refreshAfford(); this.syncCursorGhost();
+        break;
+      }
+      case 'cant':
+        audio.play('error'); at(out.why);
+        if (out.why === 'Claim this ruin first') { this.selPlot = { x: out.x, y: out.y }; this.panelMode = 'plot'; this.renderPanel(); }
+        break;
+      case 'select': this.selected = out.tower; this.panelMode = 'tower'; this.renderPanel(); this.tutorial?.event('selectTower'); break;
+      case 'claim': this.selected = null; this.selPlot = { x: out.x, y: out.y }; this.panelMode = 'plot'; this.renderPanel(); break;
+      case 'menu':
+        if (this.openQuick({ x: out.x, y: out.y })) { this.quick.el.querySelector('button')?.focus({ preventScroll: true, focusVisible: true }); this.quick.info.textContent = t('cursor.menu'); }
+        else at('Pick a tower first (1–9)', '#ffffff');
+        break;
+      case 'upgrade': case 'spec': this.selected = out.tower; this.panelMode = 'tower'; this.renderPanel(); break;
+      case 'sell': this.trySell(out.tower); break;
+      case 'pick': this.closeQuick(); this.placing = out.id; this.clearSelection(false); this.refreshAfford(); this.syncCursorGhost(); break;
+      case 'target': audio.play('click'); break;
+      default: break;
+    }
+  }
+  // With a tower picked and the cursor out, the ghost stands at the cursor.
+  syncCursorGhost() {
+    const c = this.ks.cursor;
+    if (!c || !this.placing) return;
+    this.renderer.ghost = { type: this.placing, x: c.x, y: c.y, ok: this.game.canBuild(this.placing, c.x, c.y) };
+  }
+  focusQuick(dir) {
+    const list = [...(this.quick?.el.querySelectorAll('button') || [])];
+    focusStep(list, document.activeElement, dir)?.focus({ preventScroll: true, focusVisible: true });
+  }
+  // DEC-037: Space down during a wave starts a charge at the targeted foe (Tab picks it; with none, the most urgent one).
+  kbFireDown(e) {
+    const g = this.game;
+    if (g.phase !== 'wave' || g.over || g.puzzle || g.champ) return false;
+    if (e.repeat) return true;
+    if (!(g.weapon.ammo >= 1 || g.focusT > 0)) { audio.play('error'); return true; }
+    if (!this.ks.target || this.ks.target.dead) { const st = { target: null }; runAction(g, st, 'target'); this.ks.target = st.target; }
+    const foe = this.ks.target;
+    if (!foe) { toast(t('cursor.noTarget'), { key: 'notarget', ms: 1400 }); return true; }
+    const p = aimPoint(foe);
+    this.charge = { x: p.x, y: p.y, t0: performance.now(), kb: true };
+    audio.init();
+    return true;
+  }
+  kbFireUp() {
+    const amt = this.chargeAmount();
+    this.charge = null;
+    const st = { cursor: this.ks.cursor, target: this.ks.target };
+    const out = runAction(this.game, st, 'fire', { charge: amt });
+    this.ks.target = st.target;
+    if (out.did === 'fire') { this.tutorial?.event('shot'); this.handsOn = true; } else if (out.did === 'cant') audio.play('error');
+  }
+
+  // DEC-041/042: one controller intent. In a dialog the D-pad walks its buttons, A presses, B backs out; Start closes the
+  // pause menu. In the quick-build menu the same. On the field the D-pad moves the plot cursor.
+  padIntent(it) {
+    const g = this.game, r = this.renderer;
+    if (!this.padHello) { this.padHello = true; toast(t('pad.hello'), { key: 'padhello', ms: 3600 }); }
+    document.body.classList.add('pad-nav');   // a controller moves the focus: show it as the keyboard would (a tap clears it)
+    const back = document.querySelector('#modal-root > .modal-back:last-child');
+    const top = back?.querySelector('[role=dialog]');
+    if (top) {
+      const list = [...top.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      if (isDir(it)) padFocus(focusStep(list, document.activeElement, it));
+      else if (it === 'confirm') { const a = document.activeElement; if (a && top.contains(a) && a.click) a.click(); else padFocus(list[0]); }
+      else if (it === 'cancel' || (it === 'pause' && this.pauseModal?.el === top)) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return;
+    }
+    if (this.quick) {
+      const inMenu = this.quick.el.contains(document.activeElement);
+      if (isDir(it) && inMenu) { padFocus(focusStep([...this.quick.el.querySelectorAll('button')], document.activeElement, it)); return; }
+      if (it === 'confirm' && inMenu) { document.activeElement.click(); return; }
+      if (it === 'cancel') { this.closeQuick(); return; }
+    }
+    if (isDir(it)) {
+      if (r.isWall) { const L = { left: [-0.12, 0], right: [0.12, 0], up: [0, 0.08], down: [0, -0.08] }[it]; r.lookBy(L[0], L[1], g); return; }
+      if (!g.champ) this.cursorAction(it);
+      return;
+    }
+    switch (it) {
+      case 'confirm': case 'upgrade': case 'sell': if (!g.champ) this.cursorAction(it); break;
+      case 'nextTower': case 'prevTower': if (!g.champ) this.cursorAction(it); break;
+      case 'cancel': this.cancel(false); break;
+      case 'pause': this.pause(); break;
+      case 'startWave': if (g.phase === 'build') this.startWave(); break;
+      case 'slower': this.setSpeed(this.speed - 1); break;
+      case 'faster': this.setSpeed(this.speed + 1); break;
+      default: break;
+    }
   }
 
   cancel(allowPause = true) {
