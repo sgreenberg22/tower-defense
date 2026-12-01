@@ -56,6 +56,8 @@ await mkdir(join(root, 'shots'), { recursive: true });
 for (const s of sizes) {
   await send('Emulation.setDeviceMetricsOverride', { width: s.width, height: s.height, deviceScaleFactor: s.dpr, mobile: s.mobile });
   await send('Emulation.setTouchEmulationEnabled', { enabled: s.mobile, maxTouchPoints: s.mobile ? 5 : 0 });
+  // Each pass starts as a fresh player: the phone pass's saved run must not make the desktop pass's startRun wait on a "replace saved run?" confirm
+  await send('Storage.clearDataForOrigin', { origin: url.replace(/\/$/, ''), storageTypes: 'all' });
   await send('Page.navigate', { url });
   await sleep(wait);
   if (script) {
