@@ -317,8 +317,8 @@ class App {
     if (this.session) {
       const r = this.session.renderer, fx = this.session.fx;
       r.colorblind = s.colorblind; r.bgKey = ''; r.hints = s.hints;
-      r.quality = s.quality; r.reduced = motionReduced(s);
-      fx.setQuality(s.quality); fx.reduced = motionReduced(s); fx.shakeOn = s.shake;
+      r.quality = s.quality; r.reduced = motionReduced(s); r.highContrast = !!s.highContrast;
+      fx.setQuality(s.quality, s.impactFx); fx.reduced = motionReduced(s); fx.shakeOn = s.shake; fx.pal = r.pal;
     }
     for (const m of this.muteBtns || []) { if (m.b.isConnected) m.paint(); else this.muteBtns.delete(m); }
     saveProfile(this.profile);

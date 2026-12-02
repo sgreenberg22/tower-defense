@@ -15,6 +15,12 @@ export const EN = {
   'graphics.low.hint': 'Fastest. Fewer particles, no shadows, no 3D weather.',
   'graphics.med.hint': 'Scenery detail and ambient effects, but no shadows, sunlight pass or 3D weather.',
   'graphics.high.hint': 'Everything: shadows, 3D weather and the newest effects.',
+  // v1.70.4 (B10): impact effects
+  'gfx.impacts': 'Impact effects',
+  'gfx.impacts.auto': 'Auto', 'gfx.impacts.on': 'On', 'gfx.impacts.off': 'Off',
+  'gfx.impacts.auto.hint': 'Sparks, embers, motes and shards where shots land, and muzzle flashes: on with Balanced and Full, off with Light.',
+  'gfx.impacts.on.hint': 'Always on, even with Light (Light still keeps to its particle budget).',
+  'gfx.impacts.off.hint': 'No impact particles, muzzle flashes or scorch marks.',
   // v1.70.1 (B02): keyboard actions, the rebind screen, the plot cursor and the gamepad
   'key.art1': 'Castle art 1', 'key.art2': 'Castle art 2', 'key.art3': 'Castle art 3', 'key.art4': 'Castle art 4', 'key.art5': 'Castle art 5', 'key.art6': 'Castle art 6',
   'key.startWave': 'Start the next wave early (bonus gold)',

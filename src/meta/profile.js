@@ -55,6 +55,7 @@ export const SETTINGS_SCHEMA = {
   uiScale: { type: 'num', def: 1, min: 0.85, max: 1.3 },
   theme: { type: 'str', def: 'auto', max: 40 },
   view3d: { type: 'num', def: 0, min: 0, max: 8, int: true },               // 0 = classic, then the 3D camera angles
+  impactFx: { type: 'enum', def: 'auto', values: ['auto', 'on', 'off'] },     // v1.70.4 (DEC-284): impact particles; auto = on at Balanced and Full, off on Light
   // Controls
   stickyBuild: { type: 'bool', def: false },
   haptics: { type: 'bool', def: true },

@@ -1,6 +1,7 @@
 // The player's castle: a walled keep with a gatehouse, round corner towers, banners and a courtyard.
 // Drawn around (0,0) = the castle tile centre, in units of `s`. The hero stands on the gatehouse parapet at y = -0.36 s.
 import { INK, TAU, roundRect, shade } from './draw-util.js';
+import { CASTLE_LOOK, stageFor, CASTLE_STAGES } from './damage-stages.js';
 
 const STONE_LINE = 'rgba(30,36,51,0.22)';
 
@@ -20,13 +21,71 @@ function masonry(ctx, x, y, w, h, rowH, brickW, phase = 0) {
   ctx.restore();
 }
 
-// A row of square battlements (merlons) along y.
-function merlons(ctx, x0, x1, y, mw, mh, fill) {
+// A row of square battlements (merlons) along y. `broken`: the index of one knocked down to a jagged stump (DEC-268).
+function merlons(ctx, x0, x1, y, mw, mh, fill, broken = -1) {
   const n = Math.max(2, Math.round((x1 - x0) / (mw * 1.9)));
   const step = (x1 - x0 - mw) / (n - 1);
   ctx.fillStyle = fill;
-  for (let i = 0; i < n; i++) { const x = x0 + i * step; ctx.fillRect(x, y - mh, mw, mh + 1); ctx.strokeRect(x, y - mh, mw, mh + 1); }
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * step;
+    if (i === broken || (broken < -1 && i === n - 1)) {   // a stump with a broken top
+      ctx.beginPath(); ctx.moveTo(x, y + 1); ctx.lineTo(x, y - mh * 0.42); ctx.lineTo(x + mw * 0.3, y - mh * 0.2); ctx.lineTo(x + mw * 0.55, y - mh * 0.5); ctx.lineTo(x + mw, y - mh * 0.15); ctx.lineTo(x + mw, y + 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+      continue;
+    }
+    ctx.fillRect(x, y - mh, mw, mh + 1); ctx.strokeRect(x, y - mh, mw, mh + 1);
+  }
 }
+
+// A soft round glow, painted once per size into a small canvas and reused (no gradient made per frame). null without a canvas.
+const glowCache = new Map();
+let glowMaker = () => {
+  if (typeof OffscreenCanvas === 'function') return (n) => new OffscreenCanvas(n, n);
+  if (typeof document !== 'undefined') return (n) => { const c = document.createElement('canvas'); c.width = n; c.height = n; return c; };
+  return null;
+};
+export function setGlowMaker(fn) { glowMaker = () => fn; glowCache.clear(); }   // tests
+export function glowSprite(rgb = '255,150,60') {
+  if (glowCache.has(rgb)) return glowCache.get(rgb);
+  const make = glowMaker(); let cv = null;
+  if (make) {
+    cv = make(64); const c = cv.getContext('2d');
+    if (c && typeof c.createRadialGradient === 'function') {
+      const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, `rgba(${rgb},0.55)`); g.addColorStop(0.5, `rgba(${rgb},0.18)`); g.addColorStop(1, `rgba(${rgb},0)`);
+      c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+    }
+  }
+  glowCache.set(rgb, cv);
+  return cv;
+}
+
+// Flames licking up from (x, y), `h` tall. Still under Reduced motion (no flicker), and always with an ink outline so
+// they read against the sky and the stone in every palette.
+export function flames(ctx, x, y, h, T, still, ts, lite = false) {
+  const g = lite ? null : glowSprite();   // Light: no glow, just the flame
+  if (g) ctx.drawImage(g, x - h * 1.1, y - h * 1.4, h * 2.2, h * 2.2);
+  const fk = still ? 0.5 : Math.sin(T * 11 + x) * 0.5 + 0.5, fk2 = still ? 0.5 : Math.sin(T * 14 + x * 2) * 0.5 + 0.5;
+  ctx.lineWidth = Math.max(1, ts * 0.025); ctx.strokeStyle = INK;
+  ctx.fillStyle = '#e8532a'; ctx.beginPath();
+  ctx.moveTo(x - h * 0.42, y); ctx.quadraticCurveTo(x - h * 0.55, y - h * 0.5, x - h * 0.18, y - h * (0.78 + 0.18 * fk));
+  ctx.quadraticCurveTo(x - h * 0.05, y - h * 0.5, x + h * 0.08, y - h * (0.95 + 0.15 * fk2)); ctx.quadraticCurveTo(x + h * 0.55, y - h * 0.5, x + h * 0.42, y);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffc94a'; ctx.beginPath();
+  ctx.moveTo(x - h * 0.22, y); ctx.quadraticCurveTo(x - h * 0.25, y - h * 0.35, x, y - h * (0.55 + 0.12 * fk)); ctx.quadraticCurveTo(x + h * 0.25, y - h * 0.35, x + h * 0.22, y);
+  ctx.closePath(); ctx.fill();
+}
+
+// Hairline cracks: [from, bend, to] in units of s. The first two show at stage 1, four at 2, all six at 3.
+const CRACKS = [
+  [[-0.3, -0.18], [-0.22, -0.04], [-0.28, 0.1]],
+  [[0.78, -0.42], [0.7, -0.28], [0.75, -0.12]],
+  [[0.26, -0.2], [0.18, -0.06], [0.28, 0.06]],
+  [[-0.76, 0.0], [-0.7, 0.14], [-0.78, 0.24]],
+  [[-0.58, -0.55], [-0.66, -0.4], [-0.6, -0.26]],
+  [[0.08, -0.3], [0.13, -0.22], [0.06, -0.12]],
+];
+const SOOT = [[-0.64, -0.62, 0.12, 0.3], [0.1, -0.36, 0.14, 0.2], [0.64, -0.2, 0.1, 0.22]];
+const RUBBLE = [[-0.55, 0.45, 0.05], [0.5, 0.46, 0.045], [-0.15, 0.5, 0.035], [0.72, 0.45, 0.05], [0.3, 0.52, 0.03]];
 
 function flag(ctx, ts, s, T, px, pt, size, col) {
   ctx.strokeStyle = INK; ctx.lineWidth = ts * 0.04; ctx.beginPath(); ctx.moveTo(px, pt + s * 0.3); ctx.lineTo(px, pt); ctx.stroke();
@@ -108,7 +167,8 @@ export function drawCastleBody(ctx, o) {
   masonry(ctx, -gw, -s * 0.34, gw * 2, s * 0.76, s * 0.11, s * 0.11, 1);
   ctx.fillStyle = sk.wall2; ctx.fillRect(-gw + 1, s * 0.3, gw * 2 - 2, s * 0.11);
   ctx.fillStyle = sk.wall2; roundRect(ctx, -gw - s * 0.03, -s * 0.37, gw * 2 + s * 0.06, s * 0.07, s * 0.02); ctx.fill(); ctx.stroke();
-  merlons(ctx, -gw - s * 0.02, gw + s * 0.02, -s * 0.37, s * 0.08, s * 0.09, sk.wall);
+  const stage = o.stage ?? stageFor(1 - (dmg || 0), CASTLE_STAGES), look = CASTLE_LOOK[stage];
+  merlons(ctx, -gw - s * 0.02, gw + s * 0.02, -s * 0.37, s * 0.08, s * 0.09, sk.wall, look.merlonDown ? -2 : -1);   // -2: the right-hand merlon (clear of the hero)
 
   // the gate: stone arch, oak doors and a raised portcullis
   const gx = s * 0.15, gy = s * 0.41;
@@ -142,34 +202,55 @@ export function drawCastleBody(ctx, o) {
   flag(ctx, ts, s, T, tr.cx, tr.apex - s * 0.26, s * 0.3, o.flagCol || sk.flag);
   flag(ctx, ts, s, T, tl.cx, tl.apex - s * 0.2, s * 0.22, sk.roof);
 
-  // battle damage: cracks, then a broken parapet and rubble
-  if (dmg > 0.3) {
-    ctx.strokeStyle = 'rgba(30,36,51,0.7)'; ctx.lineWidth = ts * 0.025;
-    ctx.beginPath(); ctx.moveTo(-s * 0.3, -s * 0.18); ctx.lineTo(-s * 0.22, -s * 0.04); ctx.lineTo(-s * 0.28, s * 0.1); ctx.stroke();
-    if (dmg > 0.6) {
-      ctx.beginPath(); ctx.moveTo(s * 0.26, -s * 0.2); ctx.lineTo(s * 0.18, -s * 0.06); ctx.lineTo(s * 0.28, s * 0.06); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-s * 0.76, s * 0.0); ctx.lineTo(-s * 0.7, s * 0.14); ctx.lineTo(-s * 0.78, s * 0.24); ctx.stroke();
-      ctx.fillStyle = '#8f8878'; ctx.strokeStyle = INK; ctx.lineWidth = ts * 0.03;
-      for (const [dx, dy, r] of [[-0.55, 0.45, 0.05], [0.5, 0.46, 0.045], [-0.15, 0.5, 0.035], [0.72, 0.45, 0.05]]) { ctx.beginPath(); ctx.ellipse(dx * s, dy * s, r * s, r * s * 0.7, 0.3, 0, TAU); ctx.fill(); ctx.stroke(); }
-    }
+  drawCastleDamage(ctx, o, stage);
+}
+
+// Battle damage by stage (v1.70.4, DEC-268): 1 cracks at 75% HP, 2 more cracks, a merlon down, soot and rubble at 50%,
+// 3 fire in a tower window and on the gatehouse at 25%. Drawn over the castle in the castle's own frame.
+export function drawCastleDamage(ctx, o, stage) {
+  const { ts, s, T } = o, look = CASTLE_LOOK[stage] || CASTLE_LOOK[0];
+  if (!stage) return;
+  if (stage >= 2) {   // soot streaks above the windows and the broken merlon
+    ctx.fillStyle = stage >= 3 ? 'rgba(28,22,20,0.42)' : 'rgba(28,22,20,0.34)';
+    ctx.beginPath(); for (const [x, y, w, h] of SOOT) { ctx.moveTo(x * s + w * s, y * s); ctx.ellipse(x * s, y * s, w * s, h * s, 0, 0, TAU); } ctx.fill();
   }
+  // the cracks: a dark line with a light edge, so they read on pale and dark stone alike
+  // (all cracks in one path, stroked twice: two draw calls whatever the stage)
+  const nc = Math.min(look.cracks, CRACKS.length);
+  ctx.beginPath();
+  for (let i = 0; i < nc; i++) { const c = CRACKS[i]; ctx.moveTo(c[0][0] * s, c[0][1] * s); ctx.lineTo(c[1][0] * s, c[1][1] * s); ctx.lineTo(c[2][0] * s, c[2][1] * s); }
+  if (!o.lite) { ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = ts * 0.055; ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(24,26,36,0.9)'; ctx.lineWidth = ts * 0.032; ctx.stroke();
+  if (look.rubble) {
+    ctx.fillStyle = '#8f8878'; ctx.strokeStyle = INK; ctx.lineWidth = ts * 0.03;
+    for (let i = 0; i < Math.min(look.rubble, RUBBLE.length); i++) { const [dx, dy, r] = RUBBLE[i]; ctx.beginPath(); ctx.ellipse(dx * s, dy * s, r * s, r * s * 0.7, 0.3, 0, TAU); ctx.fill(); ctx.stroke(); }
+  }
+  if (look.fire) {   // fire in the left tower's window and on the gatehouse roof
+    flames(ctx, -s * 0.64, -s * 0.02, s * 0.26, T, o.still, ts, o.lite);
+    if (look.fire > 1) flames(ctx, s * 0.64, -s * 0.74, s * 0.22, T + 1.3, o.still, ts, o.lite);   // and on the right tower's parapet
+  }
+  ctx.lineWidth = ts * 0.05; ctx.strokeStyle = INK;
 }
 
 // The wooden palisade in front of the gate. Each stake is one slice of the wall's health; broken stakes are short and red-stained.
+// v1.70.4 (DEC-270): the palisade has the keep's stages too: at 75% its stakes are splintered, at 50% they lean and are
+// blackened, at 25% the broken ones smoulder.
 export function drawPalisade(ctx, o, wf) {
   const { ts, s } = o;
   const n = 15, cy = s * 0.34, rx = s * 1.18, ry = s * 0.5;
-  const alive = Math.ceil(n * Math.max(0, wf));
+  const alive = Math.ceil(n * Math.max(0, wf)), stage = stageFor(wf, CASTLE_STAGES);
   ctx.lineJoin = 'round';
   for (let i = 0; i < n; i++) {
     // stakes fill from the middle outward, so the gate side holds longest
     const order = i, k = (n - 1) / 2, d = Math.abs(i - k), intact = d <= (alive - 1) / 2 + 0.01 && alive > 0;
     const a = Math.PI * (0.1 + 0.8 * (i / (n - 1)));
     const x = Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
-    const h = intact ? s * 0.2 : s * 0.07, w = s * 0.062;
-    ctx.fillStyle = intact ? (i % 2 ? '#9a7b55' : '#b08d62') : '#7a4a3a';
+    const h = intact ? s * (stage >= 1 && i % 3 === 1 ? 0.16 : 0.2) : s * 0.07, w = s * 0.062;
+    const lean = intact && stage >= 2 ? (i % 2 ? 1 : -1) * s * 0.03 : 0;   // stage 2: the stakes lean
+    ctx.fillStyle = intact ? (stage >= 2 ? (i % 2 ? '#7f6548' : '#94765a') : (i % 2 ? '#9a7b55' : '#b08d62')) : '#7a4a3a';
     ctx.strokeStyle = INK; ctx.lineWidth = ts * 0.03;
-    ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.lineTo(x - w / 2, y - h * 0.82); ctx.lineTo(x, y - h); ctx.lineTo(x + w / 2, y - h * 0.82); ctx.lineTo(x + w / 2, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.lineTo(x - w / 2 + lean * 0.82, y - h * 0.82); ctx.lineTo(x + lean, y - h); ctx.lineTo(x + w / 2 + lean * 0.82, y - h * 0.82); ctx.lineTo(x + w / 2, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (!intact && stage >= 3 && i % 4 === 0) { const gl = glowSprite(); if (gl) ctx.drawImage(gl, x - s * 0.08, y - s * 0.14, s * 0.16, s * 0.16); ctx.fillStyle = '#ff8a3c'; ctx.beginPath(); ctx.arc(x, y - h, s * 0.022, 0, TAU); ctx.fill(); }   // smouldering
     void order;
   }
   // a rope along the stakes

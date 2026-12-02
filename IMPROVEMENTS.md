@@ -1,7 +1,7 @@
 # IMPROVEMENTS
 
 Progress on the improvement list. `[x]` shipped, `[=]` already in the game (checked in the code), `[ ]` not done yet (with the reason where there is one).
-**Shipped: 143 · already present: 41 · open: 202**
+**Shipped: 144 · already present: 41 · open: 201**
 
 
 
@@ -422,7 +422,7 @@ Progress on the improvement list. `[x]` shipped, `[=]` already in the game (chec
 - [ ] TX-02 Balance report script: run `tools/sim.mjs` across all towers, bosses and modes and write a markdown table (extend the sweep harness beyond the 8-slot limit so Frost, Obelisk, Void Well and Trebuchet can be evaluated at waves 22-40; this was the main gap in the last audit).
 - [ ] TX-03 Artillery check: measure the Artillery tower against control over more seeds and maps and report; propose a change only as a flagged constant. (B)
 - [ ] TX-04 Frame-time budget test with a headless fps probe for Classic at wave 40 on a software renderer; record as a trend, not a gate.
-- [ ] TX-05 Object pooling for projectiles and floating text; measure before and after.
+- [x] TX-05 Object pooling for projectiles and floating text; measure before and after. — DEC-267: projectiles compacted in place, floating text, rings and 2D/3D particles pooled; `tools/fps.mjs` measures before/after (patch-notes/1.70.4.md)
 - [x] TX-06 Cap particles and floating text per frame with a tunable. — Floating text landing on one spot stacks upward, at most five lines deep, so numbers stay readable (particles were already capped by quality)
 - [ ] TX-07 Cull off-screen draws on the 32x20 Warrior map.
 - [ ] TX-08 Lazy-load 3D modules (`render3d.js`, `models3d.js`, `units3d.js`, `fx3d.js`) only when a 3D mode starts; check the home screen's load.

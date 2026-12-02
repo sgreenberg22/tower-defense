@@ -1,6 +1,6 @@
 {
   "name": "bastion-siege",
-  "version": "1.70.2",
+  "version": "1.70.4",
   "private": true,
   "type": "module",
   "description": "Endless castle tower defense for the browser. Static site + Cloudflare Pages Functions + D1.",
@@ -11,7 +11,8 @@
     "check": "node tools/check.mjs",
     "sim": "node tools/sim.mjs 6 meadow --hero",
     "check:functions": "wrangler deploy --dry-run --outdir .wrangler/dry",
-    "shots": "node tools/shots.mjs"
+    "shots": "node tools/shots.mjs",
+    "fps": "node tools/fps.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
