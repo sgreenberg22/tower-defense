@@ -31,7 +31,9 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
 const port = 9300 + Math.floor(Math.random() * 500);
-const chrome = spawn(CHROME, ['--headless=new', '--no-sandbox', '--disable-gpu', '--mute-audio', `--remote-debugging-port=${port}`, '--user-data-dir=/tmp/shots-' + port, 'about:blank'], { stdio: 'ignore' });
+// WEBGL=1: software WebGL (SwiftShader), so 3D view shots and their console errors can be checked headless
+const gl = process.env.WEBGL ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--disable-gpu'];
+const chrome = spawn(CHROME, ['--headless=new', '--no-sandbox', ...gl, '--mute-audio', `--remote-debugging-port=${port}`, '--user-data-dir=/tmp/shots-' + port, 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let ws;
 for (let i = 0; i < 50 && !ws; i++) {
