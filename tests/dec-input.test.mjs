@@ -120,16 +120,16 @@ test('DEC-032: rebinds persist in settings.keys across save and load', () => wit
 }));
 
 test('save format: profile v2 → v3 adds settings.keys; the 1.70.0 and older fixtures load with the default keys', () => withStore((store) => {
-  assert.equal(PROFILE_VERSION, 3);
+  assert.ok(PROFILE_VERSION >= 3, 'v3 is where the keys arrived (v1.70.2 moved on to v4)');
   const v2 = fixture('profile-1.70.0');
   assert.equal(v2.v, 2); assert.ok(!('keys' in v2.settings));
   const { obj, from } = migrateProfile(v2);
-  assert.equal(from, 2); assert.equal(obj.v, 3); assert.deepEqual(obj.settings.keys, {});
+  assert.equal(from, 2); assert.equal(obj.v, PROFILE_VERSION); assert.deepEqual(obj.settings.keys, {});
   assert.deepEqual(v2.settings.keys, undefined, 'the input is not changed');
   for (const name of ['profile-1.60', 'profile-1.66', 'profile-1.69.2', 'profile-1.70.0']) {
     store.set('bastion.profile.v1', JSON.stringify(fixture(name)));
     const p = loadProfile({});
-    assert.equal(p.v, 3, name); assert.deepEqual(p.settings.keys, {}, name);
+    assert.equal(p.v, PROFILE_VERSION, name); assert.deepEqual(p.settings.keys, {}, name);
     assert.deepEqual(resolveKeymap(p.settings.keys), resolveKeymap({}), name + ' plays with the 1.69 keys');
   }
   assert.equal(profileFrom(v2).settings.quality, 'med'); assert.equal(profileFrom(v2).settings.stickyBuild, true);

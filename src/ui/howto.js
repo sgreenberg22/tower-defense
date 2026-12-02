@@ -1,5 +1,6 @@
 // "How to play" on the home page: a short animated tour that runs on the real engine, with step chips you can jump between.
 // A little finger builds towers, calls the wave, shoots, upgrades, casts a Castle Art and fells a boss. It needs no sound and costs nothing.
+import { motionReduced } from './a11y.js';
 import { h } from './dom.js';
 import { Renderer } from '../game/render.js';
 import { FX } from '../game/fx.js';
@@ -22,7 +23,7 @@ export function stopHowTo() { inst?.stop(); inst = null; }
 
 function build(app, hooks) {
   const profile = app.profile;
-  const reduced = !!profile.settings.reducedMotion;
+  const reduced = motionReduced(profile.settings);
   const canvas = h('canvas', { 'aria-label': 'An animated tour of how to play', role: 'img' });
   const title = h('b', { class: 'ht-title' }), text = h('span', { class: 'ht-text' }), icon = h('span', { class: 'ht-icon', 'aria-hidden': 'true' });
   const caption = h('div', { class: 'howto-caption', 'aria-live': 'off' }, icon, h('div', {}, title, text));
@@ -45,7 +46,7 @@ function build(app, hooks) {
     demo = createDemo({ fx, weapon: profile.weapon });
     r = new Renderer(canvas);
     r.cosmetics = { castle: profile.equip.castle, trail: profile.equip.trail, towerSkin: profile.equip.skin, hero: profile.equip.hero };
-    r.quality = profile.settings.quality; r.reduced = reduced; r.colorblind = !!profile.settings.colorblind;
+    r.quality = profile.settings.quality; r.reduced = reduced; r.colorblind = profile.settings.colorblind;
     r.theme = currentTheme(profile);
     wireBattle(demo.g, r, fx, profile, { silent: true });
     resize();

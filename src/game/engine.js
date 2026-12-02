@@ -2116,7 +2116,7 @@ export class Game {
         this.emit('impact', { x: e.x, y: e.y, kind: 'ball', splash: 0.9 });
       }
     }
-    if (!o.dot && (o.hero || o.crit || total > e.maxHp * 0.2)) this.emit('hit', { enemy: e, dmg: total, crit: o.crit, hero: o.hero, headshot: o.headshot });
+    if (!o.dot && (o.hero || o.crit || total > e.maxHp * 0.2)) this.emit('hit', { enemy: e, dmg: total, crit: o.crit, hero: o.hero, headshot: o.headshot, type });   // type: for the damage number's glyph (v1.70.2)
     if (e.hp <= 0) this.kill(e, src, o.hero && !o.dmgDealt ? { ...o, dmgDealt: amount } : o);
     return total;
   }

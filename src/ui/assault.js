@@ -1,5 +1,6 @@
 // Assault and the Daily Raid on screen: the set-up page, the battle (HUD, deploy cards, field orders, input) and the
 // renderer that draws the horde's war camp and your siege engines. The classic 2D renderer draws everything else.
+import { motionReduced } from './a11y.js';
 import { h, fmt, clockText, toast, modal, bar, kbd } from './dom.js';
 import { Renderer, drawIcon } from '../game/render.js';
 import { FX, KILL_FX } from '../game/fx.js';
@@ -577,9 +578,9 @@ export class AssaultSession {
     this.renderer = new AssaultRenderer(this.canvas);
     const s = this.p.settings;
     this.renderer.cosmetics = { castle: this.p.equip.castle, trail: 'none', towerSkin: 'obsidian', hero: this.p.equip.hero };
-    this.renderer.colorblind = s.colorblind; this.renderer.quality = s.quality; this.renderer.reduced = !!s.reducedMotion;
+    this.renderer.colorblind = s.colorblind; this.renderer.quality = s.quality; this.renderer.reduced = motionReduced(s);
     this.renderer.noWeatherFx = true;
-    this.fx = new FX(); this.fx.setQuality(s.quality); this.fx.reduced = s.reducedMotion; this.fx.shakeOn = s.shake;
+    this.fx = new FX(); this.fx.setQuality(s.quality); this.fx.reduced = motionReduced(s); this.fx.shakeOn = s.shake;
     this.killFx = KILL_FX[this.p.equip.kill] || KILL_FX.poof;
     this.sel = new Set(); this.renderer.sel = this.sel; this.renderer.marks = [];
     this.ctl = [[], [], []];   // Warlord's control groups 1-3

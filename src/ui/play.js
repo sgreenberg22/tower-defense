@@ -36,6 +36,10 @@ import { PadReader, pauseOnPadLoss, rumble, focusStep } from './input.js';
 import { setRumble } from './haptics.js';
 import { FOCUSABLE } from './focus.js';
 import { t } from './i18n.js';
+import { motionReduced, hintOn } from './a11y.js';
+import { DMG_STYLE, dmgKind } from './palette.js';
+import { Announcer, castleStep, castleLine, bossLine } from './announce.js';
+import { FlashGuard } from '../game/fx.js';
 const BOON_BY_ID = Object.fromEntries(BOONS.map((b) => [b.id, b]));
 const AUTO_DELAY = 4;
 const TARGET_MODES = [['first', 'First'], ['last', 'Last'], ['strong', 'Strong'], ['close', 'Close']];
@@ -67,6 +71,7 @@ const safeCapture = (el, id) => { try { el.setPointerCapture?.(id); } catch { /*
 
 const fmtTimeShort = (sec) => { const t = Math.max(0, Math.round(sec)); return t >= 60 ? `${Math.floor(t / 60)}m ${String(t % 60).padStart(2, '0')}s` : `${t}s`; };
 const KIND_WORD = { boss: 'boss', air: 'flyers', armour: 'armoured', ground: 'ground foes' };
+const DMG_SIZE = { small: 0.8, medium: 1, large: 1.3 };   // the Damage number size setting (DEC-080)
 
 export class PlaySession {
   constructor(app, opts) {
@@ -110,13 +115,15 @@ export class PlaySession {
     this.renderer = new Renderer(this.canvas);
     this.renderer.cosmetics = { castle: this.p.equip.castle, trail: this.p.equip.trail, towerSkin: this.p.equip.skin, hero: this.p.equip.hero };
     this.renderer.theme = currentTheme(this.p);
-    this.renderer.colorblind = s.colorblind;
-    this.renderer.noWeatherFx = window.matchMedia('(max-width: 700px), (max-height: 520px)').matches; this.renderer.quality = s.quality; this.renderer.reduced = !!s.reducedMotion;
+    this.renderer.colorblind = s.colorblind; this.renderer.hints = s.hints;
+    this.renderer.noWeatherFx = window.matchMedia('(max-width: 700px), (max-height: 520px)').matches; this.renderer.quality = s.quality; this.renderer.reduced = motionReduced(s);
     this.renderer.onLootExpire = (l) => this.collectLoot(l, 1);
     this.streak = { n: 0, t: 0 };
     this.renderer.clanBanner = this.app.clan && clanPerkLevel(this.app.clan) >= 3 ? this.app.clan.color : null;
     this.fx = new FX();
-    this.fx.setQuality(s.quality); this.fx.reduced = s.reducedMotion; this.fx.shakeOn = s.shake;
+    this.fx.setQuality(s.quality); this.fx.reduced = motionReduced(s); this.fx.shakeOn = s.shake;
+    this.sr = new Announcer(document.getElementById('sr-alerts'));   // keep health and boss arrivals for screen readers (DEC-073)
+    this.vigGuard = new FlashGuard();                               // the red edge pulse: at most three a second (DEC-082)
     this.killFx = KILL_FX[this.p.equip.kill] || KILL_FX.poof;
     this.buildHud(); this.buildDock(); this.buildOverlay();
     this.wire();
@@ -167,6 +174,7 @@ export class PlaySession {
   destroy() {
     this.closeQuick?.();
     this.zoomBtn?.remove(); this.wrap?.querySelector('.hurt-vig')?.remove();
+    this.sr?.stop();
     this.alive = false;
     document.getElementById('toasts')?.replaceChildren();   // the battle's notices (new foes and the like) end with it
     cancelAnimationFrame(this.raf);
@@ -218,7 +226,7 @@ export class PlaySession {
       gl.id = 'board3d'; gl.setAttribute('aria-hidden', 'true'); old.replaceWith(gl);
       let r3;
       try { r3 = new Renderer3D(this.canvas, gl, mode - 1); } catch (err) { this.p.settings.view3d = 0; gl.hidden = true; toast('3D view needs WebGL, which this device does not offer.'); return; }
-      for (const k of ['cosmetics', 'theme', 'colorblind', 'noWeatherFx', 'quality', 'reduced', 'onLootExpire', 'clanBanner', 'anim', 'loot', 'corpses', 'trails', 'heroAim', 'selected', 'ghost', 'hover']) r3[k] = cur[k];
+      for (const k of ['cosmetics', 'theme', 'colorblind', 'hints', 'noWeatherFx', 'quality', 'reduced', 'onLootExpire', 'clanBanner', 'anim', 'loot', 'corpses', 'trails', 'heroAim', 'selected', 'ghost', 'hover']) r3[k] = cur[k];
       r3.onLost = () => this.on3dLost();
       if (this.game.champ) r3.setChase(true);   // Warrior mode: the camera rides over your shoulder
       this.renderer = r3; this.wrap.classList.add('is3d'); this.wrap.classList.toggle('wall', r3.isWall); document.body.classList.add('on3d'); gl.hidden = false;
@@ -226,7 +234,7 @@ export class PlaySession {
       if (announce) toast(`3D view · ${TILTS[mode - 1].name}`);
     } else if (cur instanceof Renderer3D) {
       const r2 = new Renderer(this.canvas);
-      for (const k of ['cosmetics', 'theme', 'colorblind', 'noWeatherFx', 'quality', 'reduced', 'onLootExpire', 'clanBanner', 'anim', 'loot', 'corpses', 'trails', 'heroAim', 'selected', 'ghost', 'hover']) r2[k] = cur[k];
+      for (const k of ['cosmetics', 'theme', 'colorblind', 'hints', 'noWeatherFx', 'quality', 'reduced', 'onLootExpire', 'clanBanner', 'anim', 'loot', 'corpses', 'trails', 'heroAim', 'selected', 'ghost', 'hover']) r2[k] = cur[k];
       cur.destroy(); document.getElementById('board3d').hidden = true; this.wrap.classList.remove('is3d'); document.body.classList.remove('on3d');
       this.renderer = r2; this.resize();
       if (announce) toast('Classic view');
@@ -389,6 +397,8 @@ export class PlaySession {
     const e = this.el;
     e.wave = h('b'); e.biome = h('span');
     e.castleBar = bar(1, 'moss'); e.wallBar = bar(1, 'gold');
+    // Screen readers: the bars are meters with their numbers, the counters are named groups (DEC-072).
+    for (const [b, key] of [[e.castleBar, 'sr.keepBar'], [e.wallBar, 'sr.wallBar']]) { b.setAttribute('role', 'meter'); b.setAttribute('aria-label', t(key)); b.setAttribute('aria-valuemin', '0'); b.setAttribute('aria-valuemax', '100'); b.setAttribute('aria-valuenow', '100'); }
     e.gold = h('span'); e.score = h('span'); e.clock = h('span');
     e.speed = h('span', {}, '1×');
     e.speedBtn = h('button', { class: 'btn small', title: `Game speed (${this.k('speed')})`, onclick: () => this.cycleSpeed() }, e.speed, kbd(this.k('speed')));
@@ -398,9 +408,9 @@ export class PlaySession {
       e.heroBtn = h('button', { class: 'btn small ghost hero-view-btn', 'aria-label': this.game.cmdr ? 'Wall: your place on the castle wall, in first person' : 'Hero: first-person view from the castle wall', title: this.game.cmdr ? 'Your place on the wall, in first person (Y)' : 'First-person Hero view (Y)', onclick: () => this.toggleHero() }, this.game.cmdr ? '🎖 Wall' : '🏹 Hero'),
       h('button', { class: 'btn small ghost rot-btn', 'aria-label': 'Rotate the 3D view left', title: 'Rotate view (← →, middle-drag, or two fingers; ↑ resets)', onclick: () => this.renderer.setYaw?.((this.renderer.yaw || 0) - 0.3, this.game) }, '⟲'),
       h('button', { class: 'btn small ghost rot-btn', 'aria-label': 'Rotate the 3D view right', title: 'Rotate view (← →, middle-drag, or two fingers; ↑ resets)', onclick: () => this.renderer.setYaw?.((this.renderer.yaw || 0) + 0.3, this.game) }, '⟳'),
-      h('div', { class: 'hud-wave' }, e.wave, e.biome),
+      e.waveBox = h('div', { class: 'hud-wave', role: 'group', 'aria-label': t('sr.wave', { wave: '', where: '' }) }, e.wave, e.biome),
       h('div', { class: 'hud-bars' }, h('span', {}, 'Keep'), e.castleBar, h('span', {}, 'Wall'), e.wallBar),
-      e.goldBox = h('div', { class: 'hud-stat gold', title: 'Gold' }, '⛁ ', e.gold),
+      e.goldBox = h('div', { class: 'hud-stat gold', title: 'Gold', role: 'group', 'aria-label': t('sr.gold', { n: 0 }), 'data-tip': t('tip.gold'), tabindex: '0' }, h('span', { 'aria-hidden': 'true' }, '⛁ '), e.gold),
       e.clockBox = h('div', { class: 'hud-stat clock', title: 'Time on the clock', hidden: !this.game.special }, h('span', { class: 'lbl' }, 'TIME'), e.clock),
       h('div', { class: 'hud-stat', title: 'Score' }, h('span', { class: 'lbl' }, 'SCORE'), e.score),
       h('div', { class: 'hud-right' }, this.app.muteButton('ghost'), h('button', { class: 'btn small ghost keys-btn', title: `Controls (${keysLabel(resolveKeymap(this.p.settings.keys).help, ' or ')})`, onclick: () => this.showHelp() }, '⌨ Keys', kbd(this.k('help'))), e.speedBtn),
@@ -502,6 +512,7 @@ export class PlaySession {
 
   updateHud() {
     const g = this.game, e = this.el, c = this.cache;
+    this.set('waveName', e.wave.textContent + '|' + e.biome.textContent, () => e.waveBox.setAttribute('aria-label', t('sr.wave', { wave: e.wave.textContent, where: e.biome.textContent })));
     this.set('wave', g.wave + '|' + g.stage + '|' + (g.started ? 1 : 0), (v) => { e.wave.textContent = g.mode === 'sprint' ? `Wave ${Math.min(g.wave, SPRINT.waves)}/${SPRINT.waves}` : g.dominion ? `Wave ${Math.min(g.dominion.waves, g.wave - g.start + 1)}/${g.dominion.waves}` : g.mode === 'gauntlet' ? `Stage ${g.stage} · Wave ${g.wave}` : g.mode === 'endurance' ? (g.started ? 'Threat ' + g.wave : 'Ready') : g.puzzle ? `Wave ${Math.min(g.siegeCfg.waves, g.wave - g.siegeCfg.start + 1)}/${g.siegeCfg.waves}` : g.bossRush ? `Boss ${g.wave / 10}` : 'Wave ' + g.wave; });
     const practice = ['warfront', 'endurance', 'laststand', 'sprint'].includes(g.mode) && String(g.seed).includes(':');   // a weekly mode on any map but the weekly one (see modeSeedFor)
     this.set('biome', (g.march ? g.march.name : g.mode === 'gauntlet' || g.seaSiege ? MAPS[g.mapId].name : g.biome.name) + (g.mode === 'daily' ? ' · Daily' : g.march ? ' · March' : g.special ? ' · ' + MODES[g.mode].name : '') + (practice ? ' · Practice' : ''), (v) => { e.biome.textContent = v; e.biome.classList.toggle('practice-tag', practice); e.biome.title = practice ? 'Not on the weekly board: this is a practice map' : ''; });
@@ -517,14 +528,23 @@ export class PlaySession {
         if (g.mode === 'laststand' && this.panelMode && (locked || this.panelMode === 'war')) this.softRenderPanel();
       });
     }
-    this.set('castle', Math.ceil(g.castle.hp) + '/' + g.castle.maxHp, () => { e.castleBar.firstChild.style.width = (100 * g.castle.hp / g.castle.maxHp) + '%'; e.castleBar.title = `Keep ${Math.ceil(g.castle.hp)} / ${Math.round(g.castle.maxHp)}`; });
-    this.set('wall', Math.ceil(g.wall.hp) + '/' + g.wall.maxHp, () => { e.wallBar.firstChild.style.width = (100 * g.wall.hp / g.wall.maxHp) + '%'; e.wallBar.title = `Wall ${Math.ceil(g.wall.hp)} / ${Math.round(g.wall.maxHp)}`; });
+    this.set('castle', Math.ceil(g.castle.hp) + '/' + g.castle.maxHp, () => {
+      const f = Math.max(0, g.castle.hp / g.castle.maxHp);
+      e.castleBar.firstChild.style.width = (100 * f) + '%'; e.castleBar.title = `Keep ${Math.ceil(g.castle.hp)} / ${Math.round(g.castle.maxHp)}`;
+      e.castleBar.setAttribute('aria-valuenow', String(Math.round(f * 100))); e.castleBar.setAttribute('aria-valuetext', t('sr.hpOf', { n: Math.ceil(g.castle.hp), max: Math.round(g.castle.maxHp) }));
+      const step = castleStep(this.castleSeen ?? 1, f); this.castleSeen = f;   // 75, 50 and 25 percent are read out (DEC-073)
+      if (step) this.sr.say(castleLine(step), 1);
+    });
+    this.set('wall', Math.ceil(g.wall.hp) + '/' + g.wall.maxHp, () => {
+      e.wallBar.firstChild.style.width = (100 * g.wall.hp / g.wall.maxHp) + '%'; e.wallBar.title = `Wall ${Math.ceil(g.wall.hp)} / ${Math.round(g.wall.maxHp)}`;
+      e.wallBar.setAttribute('aria-valuenow', String(Math.round(100 * Math.max(0, g.wall.hp / g.wall.maxHp)))); e.wallBar.setAttribute('aria-valuetext', t('sr.hpOf', { n: Math.ceil(g.wall.hp), max: Math.round(g.wall.maxHp) }));
+    });
     this.set('gold', g.puzzle ? 'p' + g.points : Math.floor(g.gold), (v) => {
       if (g.puzzle) { e.goldBox.firstChild.textContent = '✦ '; e.goldBox.title = 'Supply points left'; e.gold.textContent = `${g.points}/${g.siegeCfg.points} pts`; this.refreshAfford(); return; }
       // The purse gives a little hop when gold comes in (at most a few times a second, so a stream of kills stays calm).
       if (v > (this.goldSeen ?? v) && performance.now() - (this.goldHop || 0) > 280) { this.goldHop = performance.now(); e.goldBox.classList.remove('hop'); void e.goldBox.offsetWidth; e.goldBox.classList.add('hop'); }
       this.goldSeen = v;
-      e.gold.textContent = fmt(v); this.refreshAfford();
+      e.gold.textContent = fmt(v); e.goldBox.setAttribute('aria-label', t('sr.gold', { n: fmt(v) })); this.refreshAfford();
     });
     this.set('score', g.score, (v) => { e.score.textContent = fmt(v); });
     this.set('speed', this.speed, (v) => { e.speed.textContent = v + '×'; });
@@ -663,7 +683,7 @@ export class PlaySession {
     if (plan.threat) {
       const T = THREATS[plan.threat];
       kids.splice(1, 0, h('span', { class: 'threat', title: T.tip }, `${T.icon} ${T.name}`));
-      kids.push(h('span', { class: 'tip' }, T.tip));
+      if (hintOn(this.p.settings)) kids.push(h('span', { class: 'tip' }, T.tip));   // Hints: All (DEC-091)
     }
     const goal = firstRunGoal(this.p?.stats?.runs || 0, g);
     if (goal) kids.splice(1, 0, h('span', { class: 'threat goal' + (goal.done ? ' done' : ''), title: 'A first goal while you learn the game' }, `${goal.done ? '✓' : '🎯'} ${goal.text}`));
@@ -778,11 +798,17 @@ export class PlaySession {
     g.on('pulse', ({ x, y, r, tower }) => {
       if (tower && tower.type === 'voidwell') { fx.ring(x, y, r, '#c9a8ff', 0.5, 0.12); fx.ring(x, y, r * 0.5, '#7a4fd0', 0.4, 0.1); audio.play('orb'); } else { fx.ring(x, y, r, '#bfefff', 0.5, 0.1); audio.play('frost'); }
     });
-    g.on('hit', ({ enemy, dmg, crit, hero, headshot }) => {
+    g.on('hit', ({ enemy, dmg, crit, hero, headshot, type }) => {
       if (hero) this.heroCtl?.hit(crit || headshot);
       if (headshot) { fx.text(enemy.x, enemy.y - 0.9, 'HEADSHOT', { color: '#f2b33d', size: 0.3, bold: true }); audio.play('headshot'); this.hitStop = 0.05; }
       const show = dmgMode === 'all' || (dmgMode === 'hero' && (hero || crit) && !(g.champ && !crit));   // a Warrior lands many blows: only its crits get numbers
-      if (show) fx.text(enemy.x + (Math.random() - 0.5) * 0.3, enemy.y - 0.5, fmt(dmg) + (crit ? '!' : ''), { color: crit ? '#ffd25e' : hero ? '#ffffff' : '#ffdcd6', size: crit ? 0.46 : 0.28, bold: crit, life: crit ? 1.1 : undefined });
+      if (show) {
+        // Colourblind palettes: the number's colour comes from the palette and a glyph says its damage type (✦ magic, ▲ fire, ● poison).
+        const P = this.renderer.pal, kind = dmgKind(type), z = DMG_SIZE[s.dmgSize] || 1;
+        const col = crit ? P.dmg.crit : hero ? P.dmg.hero : P.cb ? P.dmg[kind] : P.dmg.physical;
+        const glyph = P.cb && DMG_STYLE[kind].glyph ? DMG_STYLE[kind].glyph + ' ' : '';
+        fx.text(enemy.x + (Math.random() - 0.5) * 0.3, enemy.y - 0.5, glyph + fmt(dmg) + (crit ? '!' : ''), { color: col, size: (crit ? 0.46 : 0.28) * z, bold: crit, life: crit ? 1.1 : undefined });
+      }
       if (hero) { audio.play('heroHit', { combo: g.combo }); fx.burst(enemy.x, enemy.y - 0.3, 4, { color: ['#fff', '#f2b33d'], speed: 2, life: 0.25, size: 0.05, gravity: 0 }); }
       if (enemy.armor >= 20 && once('clang', 120)) this.renderer.fx3?.clang(enemy.x, enemy.y, enemy.air ? 0.75 : 0.35);   // sparks off plate
       else if (enemy.naval && once('hull', 150)) { this.renderer.fx3?.dust(enemy.x, enemy.y, '#8a6a44', false); fx.burst(enemy.x, enemy.y - 0.2, 4, { color: ['#8a6a44', '#c9a27a'], speed: 1.6, life: 0.45, size: 0.06, gravity: 4 }); }   // splinters off a hull
@@ -1019,7 +1045,7 @@ export class PlaySession {
     for (const ev of ['build', 'upgrade', 'sell']) g.on(ev, () => this.offerUndo());
     g.on('repair', () => audio.play('repair'));
     g.on('earlyCall', ({ gold }) => { fx.text(g.map.castle.x, g.map.castle.y - 1.2, `+${gold} early call`, { color: '#f2b33d', size: 0.32 }); audio.play('coin'); });
-    g.on('bossSpawn', ({ enemy }) => { fx.ring(enemy.x, enemy.y, 2, '#d9473b', 0.8, 0.12); audio.play('roar'); });
+    g.on('bossSpawn', ({ enemy }) => { fx.ring(enemy.x, enemy.y, 2, '#d9473b', 0.8, 0.12); audio.play('roar'); this.sr.say(bossLine(enemy.def?.name || enemy.name || 'Boss'), 2); });
     g.on('troopHit', ({ troop, enemy }) => audio.play(enemy.armor >= 20 || troop.armor >= 20 ? 'clangHit' : 'thud'));
     g.on('ambush', ({ x, y }) => { fx.ring(x, y, 0.9, 'rgba(255,179,71,0.9)', 0.5, 0.1); fx.burst(x, y, 6, { color: ['#c9a27a', '#8a6a44'], speed: 1.2, life: 0.5, gravity: 0, size: 0.08 }); });
     g.on('engineerWork', ({ troop, tower }) => { const x = tower ? tower.cx : troop.x, y = tower ? tower.cy - 0.3 : troop.y - 0.3; fx.burst(x, y, 3, { color: ['#ffe27a', '#f2c94c', '#ffffff'], speed: 1.1, life: 0.35, gravity: 1.5, size: 0.05 }); });
@@ -1239,7 +1265,7 @@ export class PlaySession {
       this.tutorial?.event('select');
       // First time you pick a tower this session, say what it does.
       this.seenTips = this.seenTips || new Set();
-      if (!this.seenTips.has(id)) { this.seenTips.add(id); toast(`${TOWERS[id].name}: ${TOWERS[id].desc}`, { ms: 2600, key: 'buildtip' }); }
+      if (!this.seenTips.has(id) && hintOn(this.p.settings)) { this.seenTips.add(id); toast(`${TOWERS[id].name}: ${TOWERS[id].desc}`, { ms: 2600, key: 'buildtip' }); }
     }
   }
 
@@ -1271,6 +1297,10 @@ export class PlaySession {
     if (this.panelMode === 'plot' && (!this.selPlot || !this.game.isRuin(this.selPlot.x, this.selPlot.y))) { this.panelMode = null; this.selPlot = null; panel.hidden = true; return; }
     const keepScroll = this.panelMode === 'garrison' ? panel.scrollTop : 0;
     panel.replaceChildren(this.panelMode === 'tower' ? this.towerPanel(this.selected) : this.panelMode === 'plot' ? this.plotPanel(this.selPlot) : this.panelMode === 'garrison' ? this.garrisonPanel() : this.warPanel());
+    // The tower card (and the other sheets) is a named region, so a screen reader says what it is (DEC-072).
+    const sel = this.selected;
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('aria-label', this.panelMode === 'tower' && sel ? t('sr.towerCard', { name: TOWERS[sel.type].name, tier: sel.mastery ? `5 ★${sel.mastery}` : sel.tier, hp: Math.ceil(sel.hp), max: Math.round(sel.maxHp) }) : t('sr.panel.' + this.panelMode));
     if (keepScroll) panel.scrollTop = keepScroll;
     this.cache.panelKey = null;
   }
@@ -1289,7 +1319,7 @@ export class PlaySession {
   // Coins from a kill fly up to the gold counter, which gives a little hop as they land (mobile tower defence staple).
   flyCoin(x, y, n = 1) {
     const g = this.game;
-    if (g.free || g.puzzle || this.p.settings.reducedMotion || document.hidden || !this.el.goldBox?.isConnected) return;
+    if (g.free || g.puzzle || motionReduced(this.p.settings) || document.hidden || !this.el.goldBox?.isConnected) return;
     const now = performance.now();
     this.coinsLive = this.coinsLive || 0;
     if (this.coinsLive > 10 || now - (this.coinT || 0) < 60) return;
@@ -1314,7 +1344,8 @@ export class PlaySession {
   }
   // A red pulse round the edge of the board when the horde breaks through.
   hurtFlash(k = 0.6) {
-    if (this.p.settings.reducedMotion) return;
+    if (motionReduced(this.p.settings)) return;
+    if (!this.vigGuard.allow(performance.now() / 1000)) return;   // never more than three red pulses a second (DEC-082)
     let v = this.wrap.querySelector('.hurt-vig');
     if (!v) { v = h('div', { class: 'hurt-vig', 'aria-hidden': 'true' }); this.wrap.append(v); }
     v.style.setProperty('--k', String(Math.max(0.2, Math.min(1, k))));
@@ -1356,6 +1387,7 @@ export class PlaySession {
       const cost = g.buildCost(id), capped = g.towerCapReached(id), poor = g.gold < cost;
       b.classList.toggle('poor', poor); b.classList.toggle('capped', capped); b.classList.toggle('sel', q.pick === id);
       b.querySelector('.qb-c').textContent = q.pick === id ? '✓ Build' : capped ? 'Max' : g.freeSetup() ? 'Free' : fmt(cost);
+      b.setAttribute('aria-label', t('sr.buildItem', { name: TOWERS[id].name, cost: b.querySelector('.qb-c').textContent }) + (poor && !capped ? t('sr.short') : ''));   // name, price, and whether you can pay (DEC-072)
     }
   }
   quickPick(id) {
@@ -2130,7 +2162,7 @@ export class PlaySession {
         const near = g.pickEnemy(w.x, w.y, g.towerAtPoint(w.x, w.y) && TOWERS[g.towerAtPoint(w.x, w.y).type].trap ? 3 : TAP_REACH);
         if (near) { const ne = near.enemy; if (!g.heroFire(ne.x, ne.y - ne.size * 0.35 - (ne.air ? 0.35 : 0), 0)) audio.play('error'); return; }
         if (!target && g.plotOpen(t.x, t.y) && !g.towerAt(t.x, t.y) && this.openQuick(t)) return;   // no foe near: an empty plot offers its towers
-        if (target && !target.ruin && !this.heldHinted) { this.heldHinted = true; toast('Hold a tower to open its menu during a wave.', { key: 'holdhint', ms: 2600 }); }
+        if (target && !target.ruin && !this.heldHinted && hintOn(this.p.settings)) { this.heldHinted = true; toast('Hold a tower to open its menu during a wave.', { key: 'holdhint', ms: 2600 }); }
         // A tap on bare ground still closes an open tower menu, as before.
         if (!target && (this.panelMode === 'tower' || this.panelMode === 'plot')) { this.selPlot = null; this.clearSelection(); if (this.panelMode === 'plot') this.togglePanel(null); }
         return;
@@ -2237,7 +2269,7 @@ export class PlaySession {
     this.ks.cursor = st.cursor; this.ks.target = st.target;
     const at = (text, color = '#ffb3a8') => { const c = this.ks.cursor; if (c) this.fx.text(c.x + 0.5, c.y, text, { color, size: 0.26 }); };
     switch (out.did) {
-      case 'move': this.closeQuick(); this.syncCursorGhost(); if (!this.cursorHinted) { this.cursorHinted = true; toast(t(this.placing ? 'cursor.placing' : 'cursor.hint', { name: TOWERS[this.placing]?.name || '', confirm: this.k('confirm'), upgrade: this.k('upgrade'), sell: this.k('sell') }), { key: 'cursorhint', ms: 3200 }); } break;
+      case 'move': this.closeQuick(); this.syncCursorGhost(); if (!this.cursorHinted && hintOn(this.p.settings)) { this.cursorHinted = true; toast(t(this.placing ? 'cursor.placing' : 'cursor.hint', { name: TOWERS[this.placing]?.name || '', confirm: this.k('confirm'), upgrade: this.k('upgrade'), sell: this.k('sell') }), { key: 'cursorhint', ms: 3200 }); } break;
       case 'build': {
         this.touchGhost = null;
         if (g.freeSetup()) at('Free · full mastery', '#ffd666');

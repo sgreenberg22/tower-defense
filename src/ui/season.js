@@ -1,4 +1,5 @@
 // The Season Road screen, its row on the home screen and its block on the run summary.
+import { motionReduced } from './a11y.js';
 import { h, fmt, bar, toast } from './dom.js';
 import { audio } from '../game/audio.js';
 import { buzz } from './haptics.js';
@@ -29,7 +30,7 @@ function collect(app, host) {
   if (!got.renown && !got.titles.length) return null;
   saveProfile(p);
   audio.play('achievement'); buzz('reward');
-  if (host && !p.settings.reducedMotion) coinBurst(host, 18);
+  if (host && !motionReduced(p.settings)) coinBurst(host, 18);
   const bits = [`✦ ${fmt(got.renown)} Renown`];
   for (const t of got.titles) bits.push(`title “${t}”`);
   if (got.laurels) bits.push(`${got.laurels} Laurel${got.laurels === 1 ? '' : 's'}`);

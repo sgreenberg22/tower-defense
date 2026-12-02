@@ -5,7 +5,8 @@
 //                  camera at every foot point, so everything shrinks toward the horizon and can overlap properly.
 // The simulation is untouched: this class is a drop-in for Renderer (same fields, draw(), resize(), toWorld(), pickLoot()).
 import { drawPathFlow, upgradeReady, drawUpgradeArrow } from './hints-draw.js';
-import { Renderer, drawRock, drawCursorRings } from './render.js';
+import { threatClass } from '../ui/palette.js';
+import { Renderer, drawRock, drawCursorRings, drawPlotGlyph } from './render.js';
 import { drawTreeV2, SEA } from './scenery.js';
 import { drawHero } from './sprites.js';
 import { CASTLE_SKINS, TOWER_SKINS, heroLook } from './render.js';
@@ -580,7 +581,10 @@ export class Renderer3D extends Renderer {
     const bi = (game.biomeIdx ? game.biomeIdx() : biomeIndex(game.wave));
     if (bi !== this.skyBi) { this.worldKey = ''; this.ensureWorld(game, B); }
     // shake nudges the camera; the pick camera stays put so aiming is steady
-    const [shx, shy] = fx.shakeOffset();
+    // Reduced motion (DEC-071): no camera shake at all, and a quarter of the 3D particles.
+    const caps = this.caps;
+    const [shx, shy] = caps.cameraShake ? fx.shakeOffset() : [0, 0];
+    this.fx3.particleScale = caps.particleScale;
     const cam = this.camera, c0 = this.cam;
     if (c0.wall) { /* first person: the pose is set by fitWall */ } else if (c0.chase) this.fitChase(game, dt, shx, shy);
     else { cam.position.set(c0.cx + c0.D * Math.cos(c0.pitch) * Math.sin(c0.yaw || 0) + shx * 0.6, c0.D * Math.sin(c0.pitch) + shy * 0.4, c0.tz + c0.D * Math.cos(c0.pitch) * Math.cos(c0.yaw || 0)); cam.lookAt(c0.cx, 0, c0.tz); }
@@ -922,7 +926,7 @@ export class Renderer3D extends Renderer {
     this.bodyless = true;
     for (const e of game.enemies) {
       if (e.dead || (fog && !game.isVisible(e))) continue;
-      const over = e.hp < e.maxHp || e.boss || e.champion || e.shield > 0 || e.vanguard || e.slowT > 0 || e.poisonT > 0 || e.burnT > 0 || e.stunT > 0 || e.enraged;
+      const over = e.hp < e.maxHp || e.boss || e.champion || e.shield > 0 || e.vanguard || e.slowT > 0 || e.poisonT > 0 || e.burnT > 0 || e.stunT > 0 || e.enraged || (this.pal.cb && (e.shred > 0 || threatClass(e) !== 'ground'));   // colourblind: class rings and status patterns
       if (over) add(e.x, e.y, 0, Math.max(1.9, e.size * 6), 0.22, () => this.drawEnemy(e, game));
       else this.animState(e, this.dt);
     }
@@ -949,7 +953,7 @@ export class Renderer3D extends Renderer {
     if (game.night) this.drawNightGround(game);
     this.drawPortals(game);
     this.drawPlotsFlat(game, ui);
-    drawPathFlow(g, ts, game, this.time);   // which way the horde comes, between waves
+    if (this.hints !== 'off') drawPathFlow(g, ts, game, this.time);   // which way the horde comes, between waves
     for (const f of game.fields) {
       const a = Math.min(1, f.t);
       g.fillStyle = `rgba(255,120,40,${0.3 * a})`; g.beginPath(); g.arc(f.x * ts, f.y * ts, f.r * ts, 0, TAU); g.fill();
@@ -978,7 +982,7 @@ export class Renderer3D extends Renderer {
     const sel = this.selected;
     if (sel && game.towers.includes(sel)) {
       this.drawRange(sel.cx, sel.cy, sel.stats.range || TOWERS[sel.type].range || 0, sel.stats.minRange, true);
-      g.strokeStyle = '#f2b33d'; g.lineWidth = ts * 0.07; g.beginPath(); g.arc(sel.cx * ts, sel.cy * ts, ts * 0.5, 0, TAU); g.stroke();
+      g.strokeStyle = this.pal.select; g.lineWidth = ts * 0.07; g.beginPath(); g.arc(sel.cx * ts, sel.cy * ts, ts * 0.5, 0, TAU); g.stroke();   // palette token (DEC-065)
       if (sel.type === 'barracks' && sel.rallyPt) {
         const rp = sel.rallyPt; g.strokeStyle = 'rgba(242,179,61,0.9)'; g.lineWidth = ts * 0.05; g.setLineDash([ts * 0.12, ts * 0.08]);
         g.beginPath(); g.arc(rp.x * ts, rp.y * ts, ts * 0.42, 0, TAU); g.stroke(); g.setLineDash([]);
@@ -989,9 +993,9 @@ export class Renderer3D extends Renderer {
       this.drawRange(this.ghost.x + 0.5, this.ghost.y + 0.5, def.aura || (def.range ? def.range + hg : 0.6), def.minRange, this.ghost.ok);
       if (def.trap) { g.globalAlpha = 0.6; this.drawTower({ type: this.ghost.type, cx: this.ghost.x + 0.5, cy: this.ghost.y + 0.5, tier: 1, aim: -Math.PI / 2, recoil: 0, soldiers: [], ghost: true, hp: 1, maxHp: 1 }, game); g.globalAlpha = 1; }
       if (!this.ghost.ok) {
-        g.strokeStyle = '#d9473b'; g.lineWidth = ts * 0.1; const gx = this.ghost.x * ts, gy = this.ghost.y * ts;
+        g.strokeStyle = this.pal.bad; g.lineWidth = ts * 0.1; const gx = this.ghost.x * ts, gy = this.ghost.y * ts;
         g.beginPath(); g.moveTo(gx + ts * 0.2, gy + ts * 0.2); g.lineTo(gx + ts * 0.8, gy + ts * 0.8); g.moveTo(gx + ts * 0.8, gy + ts * 0.2); g.lineTo(gx + ts * 0.2, gy + ts * 0.8); g.stroke();
-      }
+      } else drawPlotGlyph(g, ts, this.ghost.x, this.ghost.y, true, this.pal);   // a tick on a plot you can build on (DEC-063)
     } else if (this.hover && ui.placing === null && !game.over) {
       const h = this.hover;
       if (h.x >= 0 && h.y >= 0 && h.x < game.map.cols && h.y < game.map.rows) {
@@ -1094,7 +1098,7 @@ export class Renderer3D extends Renderer {
           }
         }
         if (t.hp < t.maxHp) this.bar(-ts * 0.3, ts * 0.25, ts * 0.6, t.hp / t.maxHp, '#7fb24a');
-        if (!this.isWall && upgradeReady(game, t)) drawUpgradeArrow(ctx, ts, this.time, t.uid || 0, -1.75);   // gold arrow: you can afford an upgrade
+        if (!this.isWall && this.hints !== 'off' && upgradeReady(game, t)) drawUpgradeArrow(ctx, ts, this.time, t.uid || 0, -1.75);   // gold arrow: you can afford an upgrade
         if (t.ally) {
           ctx.font = `700 ${Math.max(9, ts * 0.22)}px "Baloo 2", system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
           const label = `${t.ally} · ${t.allyWaves}`; ctx.strokeText(label, 0, -ts * 1.4); ctx.fillText(label, 0, -ts * 1.4);
@@ -1165,7 +1169,7 @@ export class Renderer3D extends Renderer {
       if (q) {
         const w = Math.max(60, Math.min(160, q.s * 1.3)), f = Math.max(0, Math.min(1, game.fortress.hp / game.fortress.maxHp));
         ctx.fillStyle = INK; ctx.fillRect(q.x - w / 2 - 1, q.y - 1, w + 2, 8); ctx.fillStyle = '#5a2a2a'; ctx.fillRect(q.x - w / 2, q.y, w, 6);
-        ctx.fillStyle = this.colorblind ? '#ff8a00' : '#d9473b'; ctx.fillRect(q.x - w / 2, q.y, w * f, 6);
+        ctx.fillStyle = this.pal.boss; ctx.fillRect(q.x - w / 2, q.y, w * f, 6);
       }
     }
     // Warrior mode: your arrows and fire bolts in flight

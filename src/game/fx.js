@@ -1,5 +1,20 @@
 // Visual effects: particles, floating text, rings, zaps, screen shake. Pure presentation.
 
+// Photosensitivity guard (v1.70.2, DEC-082; WCAG 2.3.1): no more than three big flashes in any one second. A flash at least
+// FLASH.bigRadius tiles across, the red edge pulse when the horde breaks through and a 3D lightning flare all count; the
+// fourth in a second is simply skipped (the sound and the rest of the effect still play).
+export const FLASH = { maxPerSec: 3, window: 1, bigRadius: 3 };
+export class FlashGuard {
+  constructor(max = FLASH.maxPerSec, win = FLASH.window) { this.max = max; this.win = win; this.times = []; }
+  // true if a flash may start at `now` (seconds), and then it is counted
+  allow(now) {
+    const t = this.times;
+    while (t.length && now - t[0] >= this.win) t.shift();
+    if (t.length >= this.max) return false;
+    t.push(now); return true;
+  }
+}
+
 export class FX {
   constructor() {
     this.parts = [];
@@ -11,6 +26,8 @@ export class FX {
     this.cap = 420;
     this.reduced = false;
     this.shakeOn = true;
+    this.clock = 0;                 // seconds of effects time, for the flash guard
+    this.flashGuard = new FlashGuard();
   }
   setQuality(q) { this.cap = q === 'low' ? 140 : 420; }
 
@@ -42,10 +59,14 @@ export class FX {
   }
   ring(x, y, r, color, life = 0.4, width = 0.08) { this.rings.push({ x, y, r, color, life, t: 0, width }); }
   zap(points, color = '#8ef2ff') { this.zaps.push({ points, color, t: 0, life: 0.16, seed: Math.random() * 100 }); }
-  flash(x, y, r, color, life = 0.12) { this.flashes.push({ x, y, r, color, t: 0, life: Math.max(life, 0.3) }); }   // never a quick blink: at least 0.3s of fade
+  flash(x, y, r, color, life = 0.12) {
+    if (r >= FLASH.bigRadius && !this.flashGuard.allow(this.clock)) return;   // at most three big flashes a second (DEC-082)
+    this.flashes.push({ x, y, r, color, t: 0, life: Math.max(life, 0.3) });   // never a quick blink: at least 0.3s of fade
+  }
   shake(mag, t = 0.25) { if (!this.shakeOn || this.reduced) return; this.shakeMag = Math.max(this.shakeMag, Math.min(mag, 0.3) * 0.6); this.shakeT = Math.max(this.shakeT, t); }
 
   update(dt) {
+    this.clock += dt;
     for (const p of this.parts) {
       p.t += dt; p.vy += p.g * dt; p.vx *= 1 - p.drag * dt; p.vy *= 1 - p.drag * dt * 0.5;
       p.x += p.vx * dt; p.y += p.vy * dt; p.spin += dt * 6;

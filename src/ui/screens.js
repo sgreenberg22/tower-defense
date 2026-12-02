@@ -1,4 +1,5 @@
 // Menu screens. Each function renders into #screen.
+import { motionReduced } from './a11y.js';
 import { seasonSummary } from './season.js';
 import { CHAMP_CLASSES } from '../game/champion.js';
 import { warriorScreen } from './warrior.js';
@@ -357,7 +358,7 @@ export function summaryScreen(app, run, result) {
   ));
   // The headline counts up, and a record lands with a stamp and a buzz.
   const big = screen().querySelector('.summary-head .big'), m = big && /^Wave (\d+)$/.exec(big.textContent);
-  if (m && !p.settings.reducedMotion) countUp(big, Number(m[1]), 800, 'Wave ');
+  if (m && !motionReduced(p.settings)) countUp(big, Number(m[1]), 800, 'Wave ');
   if (recs.length) buzz('record');
   return onlineBox;
 }
@@ -624,6 +625,7 @@ function drawHistory(cv, hist) {
 
 // ---------- SETTINGS ----------
 // Settings (v1.70, DEC-013/014): five tabs. The tab strip is a real tablist: tap a tab, or use the arrow keys, Home and End.
+const CB_OPTS = ['off', 'deuteranopia', 'protanopia', 'tritanopia'];
 export const SETTINGS_TABS = [['sound', 'Sound'], ['display', 'Display'], ['controls', 'Controls'], ['access', 'Accessibility'], ['account', 'Account']];
 export function settingsModal(app, inGame, first = app.settingsTab || 'sound') {
   const p = app.profile, s = p.settings;
@@ -653,9 +655,14 @@ export function settingsModal(app, inGame, first = app.settingsTab || 'sound') {
       h('p', { class: 'muted small-print' }, t('settings.keys')),
       (keysUi = keyBindingsSection(app)),
     ],
+    // v1.70.2 (B03): Colorblind is a choice of palette; Text size, High contrast, Hints and Damage number size are new.
     access: () => [
-      toggle('Reduced motion', 'reducedMotion', 'Fewer particles and animations'),
-      toggle('Colorblind palette', 'colorblind', 'Blue/orange health and status colors'),
+      seg(t('a11y.colorblind'), 'colorblind', CB_OPTS.map((v) => [v, t('a11y.cb.' + v)]), Object.fromEntries(CB_OPTS.map((v) => [v, t('a11y.cb.' + v + '.hint')]))),
+      seg(t('a11y.textSize'), 'textSize', ['normal', 'large', 'larger'].map((v) => [v, t('a11y.text.' + v)]), { normal: t('a11y.textSize.hint'), large: t('a11y.textSize.hint'), larger: t('a11y.textSize.hint') }),
+      toggle(t('a11y.contrast'), 'highContrast', t('a11y.contrast.desc')),
+      toggle('Reduced motion', 'reducedMotion', t('a11y.motion.desc')),
+      seg(t('a11y.hints'), 'hints', ['off', 'some', 'all'].map((v) => [v, t('a11y.hints.' + v)]), Object.fromEntries(['off', 'some', 'all'].map((v) => [v, t('a11y.hints.' + v + '.hint')]))),
+      seg(t('a11y.dmgSize'), 'dmgSize', ['small', 'medium', 'large'].map((v) => [v, t('a11y.dmg.' + v)])),
       toggle('Large controls', 'bigControls', 'Makes the buttons in a run at least 44 pixels. The board gets a little less room.'),
       toggle('Screen shake', 'shake'),
     ],

@@ -1,5 +1,6 @@
 // Canvas renderer. Procedural "tabletop minis" art: chunky ink outlines, flat fills, soft drop shadows.
 import { drawPathFlow, upgradeReady, drawUpgradeArrow } from './hints-draw.js';
+import { cbMode, paletteFor, patternFor, BAR_STYLE, DMG_STYLE, STATUS_STYLE, hpBand, threatClass, drawClassRing, HALO } from '../ui/palette.js';
 import { TOWERS, BIOMES, TROOPS } from '../data/balance.js';
 import { T } from './maps.js';
 import { biomeIndex } from './waves.js';
@@ -91,7 +92,8 @@ export class Renderer {
     this.mark = null;           // the foe the keyboard targeted (v1.70.1)
     this.ghost = null;          // {type, x, y, ok}
     this.selected = null;       // tower
-    this.colorblind = false;
+    this.colorblind = 'off';    // the Colorblind setting: a palette id (src/ui/palette.js); this.pal holds its tokens
+    this.hints = 'all';         // the Hints setting (v1.70.2): 'off' hides the road arrows and upgrade arrows
     this.quality = 'high'; this.reduced = false;
     this.cosmetics = { castle: 'stone', trail: 'none', towerSkin: 'classic', hero: 'classic' };
     this.charge = null;         // {x,y,amount}
@@ -105,6 +107,9 @@ export class Renderer {
     this.ambient = true;
     this.theme = null;          // seasonal look: {tint, fall, emoji}
   }
+
+  set colorblind(v) { this._cb = cbMode(v); this.pal = paletteFor(this._cb); }
+  get colorblind() { return this._cb; }
 
   // ---------- animation state ----------
   animState(e, dt) {
@@ -391,7 +396,7 @@ export class Renderer {
     this.drawPortals(game);
     this.drawCloudShadows(game);
     this.drawPlots(game, ui);
-    drawPathFlow(ctx, ts, game, this.time);   // which way the horde comes, between waves
+    if (this.hints !== 'off') drawPathFlow(ctx, ts, game, this.time);   // which way the horde comes, between waves
     if (game.champ) drawChampGround(ctx, ts, game, this.time);   // Warrior mode: your ring, swings and the lock
 
     // Burning fields
@@ -439,6 +444,7 @@ export class Renderer {
       const hg = game.map.tileAt(this.ghost.x, this.ghost.y) === T.HIGH ? 0.6 : 0;
       const r = def.aura || (def.range ? def.range + hg : 0.6);
       this.drawRange(this.ghost.x + 0.5, this.ghost.y + 0.5, r, def.minRange, this.ghost.ok);
+      drawPlotGlyph(ctx, ts, this.ghost.x, this.ghost.y, this.ghost.ok, this.pal);   // ✓ or ✕ as well as the colour (DEC-063)
     }
 
     // Castle (drawn before enemies so they overlap when arriving)
@@ -473,7 +479,7 @@ export class Renderer {
       else if (!fog || game.isVisible(it.e)) this.drawEnemy(it.e, game);
     }
     // a gold arrow over every tower the treasury can upgrade right now
-    for (const t of game.towers) if (upgradeReady(game, t)) { ctx.save(); ctx.translate(t.cx * ts, t.cy * ts); drawUpgradeArrow(ctx, ts, this.time, t.uid || 0); ctx.restore(); }
+    if (this.hints !== 'off') for (const t of game.towers) if (upgradeReady(game, t)) { ctx.save(); ctx.translate(t.cx * ts, t.cy * ts); drawUpgradeArrow(ctx, ts, this.time, t.uid || 0); ctx.restore(); }
     // Arc Fences between linked Tesla Coils, orb to orb (the bright zap fires when a foe crosses).
     if (game.fences && game.fences.length) this.drawFences(game);
 
@@ -561,10 +567,14 @@ export class Renderer {
   drawRange(cx, cy, r, minR, ok) {
     if (!r) return;
     const ctx = this.ctx, ts = this.ts;
+    const P = this.pal;
     ctx.fillStyle = ok ? 'rgba(255,255,255,0.14)' : 'rgba(217,71,59,0.14)';
     ctx.strokeStyle = ok ? 'rgba(255,255,255,0.75)' : 'rgba(217,71,59,0.8)';
+    if (P.cb) { ctx.fillStyle = ok ? 'rgba(255,255,255,0.12)' : P.bad + '26'; ctx.strokeStyle = ok ? P.ok : P.bad; }
     ctx.lineWidth = ts * 0.035; ctx.setLineDash([ts * 0.12, ts * 0.08]);
-    ctx.beginPath(); ctx.arc(cx * ts, cy * ts, r * ts, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx * ts, cy * ts, r * ts, 0, TAU); ctx.fill();
+    if (P.cb) { const lw = ctx.lineWidth; ctx.lineWidth = lw * 2.2; const sc = ctx.strokeStyle; ctx.strokeStyle = HALO; ctx.stroke(); ctx.lineWidth = lw; ctx.strokeStyle = sc; }
+    ctx.stroke();
     ctx.setLineDash([]);
     if (minR) { ctx.fillStyle = 'rgba(217,71,59,0.12)'; ctx.beginPath(); ctx.arc(cx * ts, cy * ts, minR * ts, 0, TAU); ctx.fill(); }
   }
@@ -902,13 +912,18 @@ export class Renderer {
     }
   }
 
+  // A health bar. Colourblind palettes colour it by band (high, middle, low) and pattern the middle and low bands, so the
+  // band reads without its colour (DEC-061/062). The pattern is a cached CanvasPattern: no allocation per frame.
   bar(x, y, w, f, color) {
-    const ctx = this.ctx, ts = this.ts;
-    const h = Math.max(3, ts * 0.07);
-    ctx.fillStyle = INK; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
-    ctx.fillStyle = '#5a2a2a'; ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = this.colorblind ? (f > 0.5 ? '#3d9ad9' : f > 0.25 ? '#f2b33d' : '#ff8a00') : color;
-    ctx.fillRect(x, y, w * Math.max(0, Math.min(1, f)), h);
+    const ctx = this.ctx, ts = this.ts, P = this.pal;
+    const h = Math.max(3, ts * 0.07), k = Math.max(0, Math.min(1, f));
+    ctx.fillStyle = P.cb ? HALO : INK; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = P.track; ctx.fillRect(x, y, w, h);
+    if (!P.cb) { ctx.fillStyle = color; ctx.fillRect(x, y, w * k, h); return; }
+    const band = hpBand(f);
+    ctx.fillStyle = band === 'high' ? P.hpHigh : band === 'mid' ? P.hpMid : P.hpLow; ctx.fillRect(x, y, w * k, h);
+    const pat = BAR_STYLE[band] !== 'none' && patternFor(ctx, BAR_STYLE[band], 'rgba(0,0,0,0.55)');
+    if (pat) { ctx.fillStyle = pat; ctx.fillRect(x, y, w * k, h); }
   }
 
   drawSoldier(so) {
@@ -1034,8 +1049,20 @@ export class Renderer {
     ctx.save(); ctx.translate(x, y - fly);
     if (e.shield > 0) { ctx.strokeStyle = 'rgba(160,120,255,0.8)'; ctx.lineWidth = ts * 0.03; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 1.1, 0, TAU); ctx.stroke(); }
     if (e.vanguard) { ctx.fillStyle = '#ffb347'; ctx.font = `900 ${Math.max(10, ts * 0.26)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('»', 0, -s * 1.25); }
-    if (e.slowT > 0) { ctx.fillStyle = this.colorblind ? 'rgba(80,140,255,0.35)' : 'rgba(127,211,242,0.35)'; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 0.95, 0, TAU); ctx.fill(); }
-    if (e.poisonT > 0) { ctx.fillStyle = 'rgba(130,210,70,0.38)'; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 0.9, 0, TAU); ctx.fill(); }
+    const P = this.pal;
+    if (P.cb) {   // colourblind palettes: a ring shape for the foe's class at its feet, and a pattern for each status
+      const cls = threatClass(e);
+      if (cls !== 'ground') { ctx.save(); ctx.translate(0, fly + s * 0.3); drawClassRing(ctx, cls, s * (e.boss ? 1.15 : 0.95), P, Math.max(1.5, ts * 0.035)); ctx.restore(); }
+      for (const [on, st, r] of [[e.slowT > 0, 'slow', 0.95], [e.poisonT > 0, 'poison', 0.85], [e.burnT > 0, 'burn', 0.75], [e.shred > 0, 'shred', 0.65]]) {
+        if (!on) continue;
+        ctx.fillStyle = P.status[st]; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * r, 0, TAU); ctx.fill();
+        const pat = patternFor(ctx, DMG_STYLE[STATUS_STYLE[st]].pattern, 'rgba(255,255,255,0.7)');
+        if (pat) { ctx.fillStyle = pat; ctx.fill(); }
+      }
+    } else {
+      if (e.slowT > 0) { ctx.fillStyle = P.status.slow; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 0.95, 0, TAU); ctx.fill(); }
+      if (e.poisonT > 0) { ctx.fillStyle = P.status.poison; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 0.9, 0, TAU); ctx.fill(); }
+    }
     if (e.burnT > 0 && Math.random() < 0.35) this._burnAt = (this._burnAt || []).concat([[e.x, e.y - (e.air ? 0.35 : 0) - e.size * 0.5]]);
     if (e.stunT > 0) {
       ctx.fillStyle = '#f2b33d';
@@ -1054,7 +1081,7 @@ export class Renderer {
     if (e.cmdrMarkT > 0) { ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = Math.max(2, ts * 0.04); ctx.setLineDash([ts * 0.1, ts * 0.07]); ctx.beginPath(); ctx.ellipse(0, s * 0.05, s * 1.15, s * 0.45, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
     if (e.hp < e.maxHp || e.boss || e.champion) {
       const w = e.boss ? ts * 1.4 : e.champion ? ts * 1.1 : Math.max(ts * 0.5, s * 1.6);
-      this.bar(-w / 2, -s * (e.boss ? 1.95 : 1.6) - ts * 0.05, w, e.hp / e.maxHp, e.boss ? '#d9473b' : e.champion ? '#ffd666' : '#7fb24a');
+      this.bar(-w / 2, -s * (e.boss ? 1.95 : 1.6) - ts * 0.05, w, e.hp / e.maxHp, e.boss ? P.boss : e.champion ? P.champion : P.hpHigh);
       if (e.shield > 0) { ctx.fillStyle = '#b79bff'; ctx.fillRect(-w / 2, -s * (e.boss ? 1.95 : 1.6) - ts * 0.05, w * Math.min(1, e.shield / e.maxHp), Math.max(2, ts * 0.03)); }
     }
     ctx.restore();
@@ -1468,6 +1495,19 @@ export function drawIcon(canvas, kind, id, opts = {}) {
 
 // v1.70.1 (DEC-035): the keyboard/gamepad plot cursor and the targeted foe, as still rings: no pulse, no motion, so they read
 // the same with Reduced motion on. A dark under-stroke keeps them visible on snow and sand. Shared by the 2D and 3D views.
+// The placement ghost's verdict as a shape as well as a colour (DEC-063): a tick on a plot you can build on, a cross where
+// you cannot. Tile coordinates; drawn over a dark halo so it reads on any ground.
+export function drawPlotGlyph(ctx, ts, x, y, ok, pal) {
+  const cx = (x + 0.5) * ts, cy = (y + 0.5) * ts, r = ts * 0.2;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (ok) { ctx.moveTo(cx - r, cy); ctx.lineTo(cx - r * 0.25, cy + r * 0.75); ctx.lineTo(cx + r, cy - r * 0.7); }
+  else { ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); }
+  ctx.lineWidth = ts * 0.13; ctx.strokeStyle = HALO; ctx.stroke();
+  ctx.lineWidth = ts * 0.065; ctx.strokeStyle = ok ? (pal?.cb ? pal.ok : '#9be9a0') : (pal?.bad || '#d9473b'); ctx.stroke();
+  ctx.restore();
+}
+
 export function drawCursorRings(ctx, ts, cursor, mark) {
   if (cursor) {
     const cx = (cursor.x + 0.5) * ts, cy = (cursor.y + 0.5) * ts, r = ts * 0.56;

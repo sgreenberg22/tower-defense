@@ -111,37 +111,37 @@ Do not rebuild these. December entries extend them where noted.
 | DEC-058 | Controls | Hold-to-repeat upgrade (touch long-press / key repeat), capped at affordable tiers | `src/ui/play.js` | S | DEC-031 | NEW | STRETCH (deferred: hold-to-repeat upgrade needs touch long-press tuning; not done in B02) | B02 |
 | DEC-059 | Controls | Warlord command groups 1–4 (long-press/Ctrl to save, tap chip to recall) | `src/ui/commander.js`, `src/game/commander.js` | M | DEC-031 | DUPLICATE-of WL-01 | STRETCH (deferred: Warlord command groups are Warlord-mode work; not done in B02) | B02 |
 | DEC-060 | Controls | Warlord attack-move (tap-hold destination) | `src/game/commander.js` | M | — | DUPLICATE-of WL-24 | STRETCH (deferred: Warlord attack-move is Warlord-mode work; not done in B02) | B02 |
-| DEC-061 | A11y | `src/ui/palette.js`: Okabe-Ito tokens for foe rings, damage text, wave strip, health bars | `src/ui/palette.js`, `src/game/render.js` | M | DEC-014 | DUPLICATE-of UX-01 | MUST | B03 |
-| DEC-062 | A11y | Pattern overlays (stripes, dots, cross-hatch) encode damage type and threat class, not colour alone | `src/ui/palette.js`, `src/game/render.js`, `src/ui/play.js` | M | DEC-061 | NEW | MUST | B03 |
-| DEC-063 | A11y | Placement ghost shows ✓/✕ glyph plus colour for valid/invalid plots | `src/game/render.js`, `src/game/render3d.js` | S | DEC-061 | NEW | STRETCH | B03 |
-| DEC-064 | A11y | Colourblind setting becomes a choice: Off, Deuteranopia, Protanopia, Tritanopia | `src/ui/palette.js`, `src/ui/screens.js`, `src/meta/profile.js` | M | DEC-061, DEC-001 | NEW | STRETCH | B03 |
-| DEC-065 | A11y | 3D health bars, selection and range rings read the same palette tokens | `src/game/render3d.js`, `src/game/units3d.js` | S | DEC-061 | NEW | MUST | B03 |
-| DEC-066 | A11y | Test: each palette ≥3:1 contrast against every biome ground; pattern ids unique per class | `tests/dec-a11y.test.mjs` | S | DEC-062 | NEW | MUST | B03 |
-| DEC-067 | A11y | Text size setting that scales HUD text separately from `uiScale` | `css/style.css`, `src/ui/screens.js`, `src/main.js` | M | DEC-014 | DUPLICATE-of UX-02 | MUST | B03 |
-| DEC-068 | A11y | High-contrast toggle for text and HUD | `css/style.css`, `css/polish.css`, `src/ui/screens.js` | M | DEC-014 | DUPLICATE-of UX-07 | MUST | B03 |
-| DEC-069 | A11y | Reduced-motion audit: every animation respects the setting and `prefers-reduced-motion` | `css/style.css`, `css/polish.css`, `src/ui/play.js` | M | DEC-015 | DUPLICATE-of UX-04 | MUST | B03 |
-| DEC-070 | A11y | Reduced motion: no count-ups, banner slides or wave-strip scrolling | `src/ui/screens.js`, `src/ui/play.js` | S | DEC-069 | NEW | STRETCH | B03 |
-| DEC-071 | A11y | Reduced motion in 3D: no camera shake, particles ×0.25, no day/night sweep | `src/game/render3d.js`, `src/game/fx3d.js` | S | DEC-069 | NEW | MUST | B03 |
-| DEC-072 | A11y | Screen-reader labels on build menu, tower card, gold/castle/wave counters | `src/ui/play.js` | M | — | NEW | MUST | B03 |
-| DEC-073 | A11y | Live region announces castle HP at 75/50/25% and boss arrival (throttled ≤1 per 3 s) | `src/ui/play.js`, `index.html` | S | DEC-072 | NEW | MUST | B03 |
-| DEC-074 | A11y | "Describe the field" button: text summary of roads, towers and next threats | `src/ui/play.js`, `src/game/autobuild.js` | M | DEC-072 | NEW | STRETCH | B03 |
-| DEC-075 | A11y | Tooltips on every icon-only control; keyboard-focusable, tap to show | `src/ui/dom.js`, `src/ui/play.js`, `css/style.css` | M | — | DUPLICATE-of UX-12 | MUST | B03 |
-| DEC-076 | A11y | Source-contract tests for every new aria-label string | `tests/a11y.test.mjs` | S | DEC-072 | DUPLICATE-of TX-13 | MUST | B03 |
-| DEC-077 | A11y | Boss-line subtitles in a larger size | `src/ui/play.js`, `css/style.css` | S | DEC-067 | DUPLICATE-of UX-11 | STRETCH | B03 |
-| DEC-078 | A11y | Per-category volume (music, effects, alerts) and a mono option | `src/game/audio.js`, `src/ui/screens.js` | M | DEC-013 | DUPLICATE-of UX-10 | STRETCH | B03 |
-| DEC-079 | A11y | Distinct audio cues for wave start, boss, breach and low castle in the alerts category | `src/game/audio.js` | S | DEC-078 | NEW | STRETCH | B03 |
-| DEC-080 | A11y | Damage-number size option (Small/Medium/Large) | `src/ui/play.js`, `src/ui/screens.js` | S | DEC-014 | NEW | STRETCH | B03 |
-| DEC-081 | A11y | Safe-area insets honoured on every fixed element | `css/polish.css`, `tests/phone.test.mjs` | S | — | DUPLICATE-of UX-25 | STRETCH | B03 |
-| DEC-082 | A11y | Photosensitivity guard: no full-screen flash more than 3 per second; test the FX rates | `src/game/fx.js`, `src/game/fx3d.js`, `tests/dec-a11y.test.mjs` | S | — | NEW | MUST | B03 |
-| DEC-083 | A11y | Preload fonts; silent system-font fallback without a flash | `index.html`, `css/style.css` | S | — | DUPLICATE-of TX-09 | STRETCH | B03 |
-| DEC-084 | A11y | Number style option: 12.3k vs 12,345 | `src/ui/dom.js`, `src/ui/screens.js` | S | DEC-014 | NEW | STRETCH | B03 |
-| DEC-085 | A11y | 0.5× game speed for accessibility; the run is flagged unranked and skips submission | `src/ui/play.js`, `src/game/engine.js`, `src/main.js` | M | DEC-014 | NEW | STRETCH | B03 |
-| DEC-086 | A11y | Hero reticle size and tap tolerance options | `src/ui/herocontrols.js`, `src/ui/play.js` | S | DEC-014 | NEW | STRETCH | B03 |
-| DEC-087 | A11y | Failed network calls: one calm toast with retry; static `/api/health` 404 shows "offline" once | `src/net/api.js`, `src/main.js` | S | — | DUPLICATE-of UX-17 | STRETCH | B03 |
-| DEC-088 | A11y | Static loading skeletons for the Keep and the boards | `src/ui/screens.js`, `css/style.css` | S | — | DUPLICATE-of UX-18 | STRETCH | B03 |
-| DEC-089 | A11y | Visible focus ring on every button and card (`:focus-visible`) | `css/style.css`, `css/polish.css` | S | — | NEW | MUST | B03 |
-| DEC-090 | A11y | README Accessibility section listing every option and default | `README.md` | S | DEC-014 | NEW | STRETCH | B03 |
-| DEC-091 | A11y | Hints setting: Off/Some/All, shared by every December hint | `src/ui/screens.js`, `src/meta/profile.js` | S | DEC-014 | NEW | MUST | B03 |
+| DEC-061 | A11y | `src/ui/palette.js`: Okabe-Ito tokens for foe rings, damage text, wave strip, health bars | `src/ui/palette.js`, `src/game/render.js` | M | DEC-014 | DUPLICATE-of UX-01 | MUST ✓ | B03 |
+| DEC-062 | A11y | Pattern overlays (stripes, dots, cross-hatch) encode damage type and threat class, not colour alone | `src/ui/palette.js`, `src/game/render.js`, `src/ui/play.js` | M | DEC-061 | NEW | MUST ✓ | B03 |
+| DEC-063 | A11y | Placement ghost shows ✓/✕ glyph plus colour for valid/invalid plots | `src/game/render.js`, `src/game/render3d.js` | S | DEC-061 | NEW | STRETCH ✓ | B03 |
+| DEC-064 | A11y | Colourblind setting becomes a choice: Off, Deuteranopia, Protanopia, Tritanopia | `src/ui/palette.js`, `src/ui/screens.js`, `src/meta/profile.js` | M | DEC-061, DEC-001 | NEW | STRETCH ✓ | B03 |
+| DEC-065 | A11y | 3D health bars, selection and range rings read the same palette tokens | `src/game/render3d.js`, `src/game/units3d.js` | S | DEC-061 | NEW | MUST ✓ | B03 |
+| DEC-066 | A11y | Test: each palette ≥3:1 contrast against every biome ground; pattern ids unique per class | `tests/dec-a11y.test.mjs` | S | DEC-062 | NEW | MUST ✓ | B03 |
+| DEC-067 | A11y | Text size setting that scales HUD text separately from `uiScale` | `css/style.css`, `src/ui/screens.js`, `src/main.js` | M | DEC-014 | DUPLICATE-of UX-02 | MUST ✓ | B03 |
+| DEC-068 | A11y | High-contrast toggle for text and HUD | `css/style.css`, `css/polish.css`, `src/ui/screens.js` | M | DEC-014 | DUPLICATE-of UX-07 | MUST ✓ | B03 |
+| DEC-069 | A11y | Reduced-motion audit: every animation respects the setting and `prefers-reduced-motion` | `css/style.css`, `css/polish.css`, `src/ui/play.js` | M | DEC-015 | DUPLICATE-of UX-04 | MUST ✓ | B03 |
+| DEC-070 | A11y | Reduced motion: no count-ups, banner slides or wave-strip scrolling | `src/ui/screens.js`, `src/ui/play.js` | S | DEC-069 | NEW | STRETCH ✓ | B03 |
+| DEC-071 | A11y | Reduced motion in 3D: no camera shake, particles ×0.25, no day/night sweep | `src/game/render3d.js`, `src/game/fx3d.js` | S | DEC-069 | NEW | MUST ✓ | B03 |
+| DEC-072 | A11y | Screen-reader labels on build menu, tower card, gold/castle/wave counters | `src/ui/play.js` | M | — | NEW | MUST ✓ | B03 |
+| DEC-073 | A11y | Live region announces castle HP at 75/50/25% and boss arrival (throttled ≤1 per 3 s) | `src/ui/play.js`, `index.html` | S | DEC-072 | NEW | MUST ✓ | B03 |
+| DEC-074 | A11y | "Describe the field" button: text summary of roads, towers and next threats | `src/ui/play.js`, `src/game/autobuild.js` | M | DEC-072 | NEW | STRETCH (deferred: a spoken field summary needs a describer over roads, towers and threats; not done in B03) | B03 |
+| DEC-075 | A11y | Tooltips on every icon-only control; keyboard-focusable, tap to show | `src/ui/dom.js`, `src/ui/play.js`, `css/style.css` | M | — | DUPLICATE-of UX-12 | MUST ✓ | B03 |
+| DEC-076 | A11y | Source-contract tests for every new aria-label string | `tests/a11y.test.mjs` | S | DEC-072 | DUPLICATE-of TX-13 | MUST ✓ | B03 |
+| DEC-077 | A11y | Boss-line subtitles in a larger size | `src/ui/play.js`, `css/style.css` | S | DEC-067 | DUPLICATE-of UX-11 | STRETCH (deferred: boss lines are banners; they grow with Text size, but a separate larger subtitle style was not done in B03) | B03 |
+| DEC-078 | A11y | Per-category volume (music, effects, alerts) and a mono option | `src/game/audio.js`, `src/ui/screens.js` | M | DEC-013 | DUPLICATE-of UX-10 | STRETCH (deferred: per-category volume and mono need an audio bus split in audio.js; not done in B03) | B03 |
+| DEC-079 | A11y | Distinct audio cues for wave start, boss, breach and low castle in the alerts category | `src/game/audio.js` | S | DEC-078 | NEW | STRETCH (deferred: depends on DEC-078 (alerts category); not done in B03) | B03 |
+| DEC-080 | A11y | Damage-number size option (Small/Medium/Large) | `src/ui/play.js`, `src/ui/screens.js` | S | DEC-014 | NEW | STRETCH ✓ | B03 |
+| DEC-081 | A11y | Safe-area insets honoured on every fixed element | `css/polish.css`, `tests/phone.test.mjs` | S | — | DUPLICATE-of UX-25 | STRETCH (deferred: needs a layout-measuring browser test of every fixed element; not done in B03) | B03 |
+| DEC-082 | A11y | Photosensitivity guard: no full-screen flash more than 3 per second; test the FX rates | `src/game/fx.js`, `src/game/fx3d.js`, `tests/dec-a11y.test.mjs` | S | — | NEW | MUST ✓ | B03 |
+| DEC-083 | A11y | Preload fonts; silent system-font fallback without a flash | `index.html`, `css/style.css` | S | — | DUPLICATE-of TX-09 | STRETCH (deferred: the fonts come from Google Fonts with display=swap; self-hosting them for a preload is a separate change; not done in B03) | B03 |
+| DEC-084 | A11y | Number style option: 12.3k vs 12,345 | `src/ui/dom.js`, `src/ui/screens.js` | S | DEC-014 | NEW | STRETCH (deferred: a number-style option touches every fmt() caller; not done in B03) | B03 |
+| DEC-085 | A11y | 0.5× game speed for accessibility; the run is flagged unranked and skips submission | `src/ui/play.js`, `src/game/engine.js`, `src/main.js` | M | DEC-014 | NEW | STRETCH (deferred: 0.5× speed must be flagged unranked and kept out of every board submission; not done in B03) | B03 |
+| DEC-086 | A11y | Hero reticle size and tap tolerance options | `src/ui/herocontrols.js`, `src/ui/play.js` | S | DEC-014 | NEW | STRETCH (deferred: reticle size and tap tolerance need phone play-testing; not done in B03) | B03 |
+| DEC-087 | A11y | Failed network calls: one calm toast with retry; static `/api/health` 404 shows "offline" once | `src/net/api.js`, `src/main.js` | S | — | DUPLICATE-of UX-17 | STRETCH (deferred: network-error toasts with retry touch api.js and every caller; not done in B03) | B03 |
+| DEC-088 | A11y | Static loading skeletons for the Keep and the boards | `src/ui/screens.js`, `css/style.css` | S | — | DUPLICATE-of UX-18 | STRETCH (deferred: loading skeletons for the Keep and boards; not done in B03) | B03 |
+| DEC-089 | A11y | Visible focus ring on every button and card (`:focus-visible`) | `css/style.css`, `css/polish.css` | S | — | NEW | MUST ✓ | B03 |
+| DEC-090 | A11y | README Accessibility section listing every option and default | `README.md` | S | DEC-014 | NEW | STRETCH ✓ | B03 |
+| DEC-091 | A11y | Hints setting: Off/Some/All, shared by every December hint | `src/ui/screens.js`, `src/meta/profile.js` | S | DEC-014 | NEW | MUST ✓ | B03 |
 | DEC-092 | UX | Engine: rolling 10 s DPS per tower, gold/min and leaks per wave (no per-frame allocation) | `src/game/engine.js` | M | — | NEW | MUST | B04 |
 | DEC-093 | UX | In-run stats panel toggle: DPS, gold/min, leaks/wave, tower efficiency | `src/ui/statspanel.js`, `src/ui/play.js` | M | DEC-092 | DUPLICATE-of CL-17 | MUST | B04 |
 | DEC-094 | UX | Test: stats panel totals equal engine totals over a 10-wave headless run | `tests/dec-ux.test.mjs` | S | DEC-093 | NEW | MUST | B04 |
@@ -518,6 +518,7 @@ Each batch is shippable on its own and must leave `npm test` (and `npm run check
 - **Save-format impact:** Adds a11y settings (colourblind becomes an enum: migration maps `true`→`deuteranopia`).
 - **Sim impact:** None.
 - **Server impact:** None.
+- **Status (v1.70.2):** shipped DEC-061, 062, 065–069, 071–073, 075, 076, 082, 089, 091 (all 15 MUST) and DEC-063, 064, 070, 080, 090 (STRETCH); DEC-074, 077–079, 081, 083–088 deferred. Profile v3→v4 turns `settings.colorblind` into a palette id (`true`→`deuteranopia`; fixture `profile-1.70.1`) and adds `textSize`, `highContrast`, `hints`, `dmgSize`. Sim unchanged (no balance change; the engine's `hit` event only gained the damage `type`). For later batches: colours that carry meaning come from `paletteFor()` / `renderer.pal` in `src/ui/palette.js` (patterns through the cached `patternFor()`, never `createPattern` per frame); gate every hint with `hintOn(settings, 'field'|'tip')` from `src/ui/a11y.js` (renderers: `this.hints !== 'off'`); ask `motionReduced(settings)`, never `settings.reducedMotion`; big flashes go through `FlashGuard` (`src/game/fx.js`); new icon-only controls need an `aria-label` (tips.js shows it); screen-reader lines go through `PlaySession.sr.say()`.
 
 ### B04 · In-run clarity
 

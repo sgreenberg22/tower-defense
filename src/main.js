@@ -41,6 +41,8 @@ import { setAwake } from './ui/wakelock.js';
 import { watchInstall } from './ui/install.js';
 import { seasonScreen, announceRollover } from './ui/season.js';
 import { t } from './ui/i18n.js';
+import { applyA11y, motionReduced } from './ui/a11y.js';
+import { installTips } from './ui/tips.js';
 
 class App {
   // Which screen is up. Mirrored onto <body data-where> so CSS and nozoom.js can tell a run (page zoom locked) from the menus (zoom allowed).
@@ -88,6 +90,7 @@ class App {
       for (const el of document.querySelectorAll('#screen > .screen-inner:not(.settled), #screen > .home.v2:not(.settled)')) if (!el._settle) el._settle = setTimeout(() => el.classList.add('settled'), 700);
     }).observe(document.getElementById('screen'), { childList: true });
     lockZoom();
+    installTips();   // v1.70.2 (DEC-075): names for icon-only controls on focus, long press and tap
     window.addEventListener('popstate', () => this.onBack());
     window.addEventListener('pointerdown', () => this.armBack(), true);
     watchInstall(this);
@@ -305,8 +308,7 @@ class App {
     const s = this.profile.settings;
     const root = document.documentElement;
     root.style.setProperty('--ui-scale', s.uiScale);
-    root.dataset.colorblind = String(!!s.colorblind);
-    root.dataset.reducedMotion = String(!!s.reducedMotion);
+    applyA11y(root, s);   // v1.70.2: colourblind palette, high contrast, text size, reduced motion (also the device's) onto <html>
     if (s.domWarn === undefined) s.domWarn = true;   // v1.65: older saves get the end-turn warning on
     document.body.classList.toggle('big-controls', !!s.bigControls);   // v1.63: 44px in-run buttons
     setHaptics(s.haptics !== false);
@@ -314,9 +316,9 @@ class App {
     audio.set({ master: s.master, sfx: s.sfx, music: s.music, muted: s.muted });
     if (this.session) {
       const r = this.session.renderer, fx = this.session.fx;
-      r.colorblind = s.colorblind; r.bgKey = '';
-      r.quality = s.quality; r.reduced = !!s.reducedMotion;
-      fx.setQuality(s.quality); fx.reduced = s.reducedMotion; fx.shakeOn = s.shake;
+      r.colorblind = s.colorblind; r.bgKey = ''; r.hints = s.hints;
+      r.quality = s.quality; r.reduced = motionReduced(s);
+      fx.setQuality(s.quality); fx.reduced = motionReduced(s); fx.shakeOn = s.shake;
     }
     for (const m of this.muteBtns || []) { if (m.b.isConnected) m.paint(); else this.muteBtns.delete(m); }
     saveProfile(this.profile);

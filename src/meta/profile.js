@@ -69,9 +69,13 @@ export const SETTINGS_SCHEMA = {
   keys: { type: 'keys', def: {} },   // v1.70.1 (DEC-032): the player's own key bindings, only the changed actions (src/ui/keys.js)
   // Accessibility
   reducedMotion: { type: 'bool', def: false },
-  colorblind: { type: 'bool', def: false },
+  colorblind: { type: 'enum', def: 'off', values: ['off', 'deuteranopia', 'protanopia', 'tritanopia'] },   // v1.70.2 (DEC-064): was true/false; migration maps true → deuteranopia
   bigControls: { type: 'bool', def: false },
   shake: { type: 'bool', def: true },
+  textSize: { type: 'enum', def: 'normal', values: ['normal', 'large', 'larger'] },   // v1.70.2 (DEC-067): text only, separate from uiScale
+  highContrast: { type: 'bool', def: false },                                       // v1.70.2 (DEC-068)
+  hints: { type: 'enum', def: 'all', values: ['off', 'some', 'all'] },               // v1.70.2 (DEC-091): shared by every hint
+  dmgSize: { type: 'enum', def: 'medium', values: ['small', 'medium', 'large'] },    // v1.70.2 (DEC-080): floating damage numbers
 };
 export function clampSetting(spec, v) {
   switch (spec.type) {
