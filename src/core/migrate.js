@@ -6,7 +6,7 @@
 // let tests/dec-migrate.test.mjs load it. Steps take a private copy and must be pure: no storage, no clock, no randomness.
 import { DEFAULT_COSMETICS } from '../meta/achievements.js';
 
-export const PROFILE_VERSION = 3;
+export const PROFILE_VERSION = 4;
 export const RUN_VERSION = 1;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -41,7 +41,19 @@ function profile2to3(p) {
   return p;
 }
 
-export const PROFILE_STEPS = { 1: profile1to2, 2: profile2to3 };
+// Profile v3 → v4 (v1.70.2, DEC-064): the Colorblind setting becomes a choice of palette. On (true) was the blue/orange
+// palette for red–green colour blindness, which is now 'deuteranopia'; off (false, or missing) is 'off'. A value that is
+// already a palette id is kept. The other new accessibility settings (textSize, highContrast, hints, dmgSize) need no
+// step: loading gives a save that lacks them their defaults.
+function profile3to4(p) {
+  const s = isObj(p.settings) ? { ...p.settings } : {};
+  const cb = s.colorblind;
+  s.colorblind = cb === true ? 'deuteranopia' : typeof cb === 'string' && ['off', 'deuteranopia', 'protanopia', 'tritanopia'].includes(cb) ? cb : 'off';
+  p.settings = s;
+  return p;
+}
+
+export const PROFILE_STEPS = { 1: profile1to2, 2: profile2to3, 3: profile3to4 };
 export const RUN_STEPS = {};
 
 // The version a saved object says it is. Saves from before versioning (no `v`, or nonsense) count as version 1.

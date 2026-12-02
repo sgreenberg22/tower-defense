@@ -20,6 +20,9 @@ export function qualityCaps(quality = 'high', { reduced = false, lowPower = fals
     ambient2D: q !== 'low' && !reduced,              // 2D drifting motes, leaves and the like
     lighting2D: full,                                // 2D sun and vignette pass
     particleCap: q === 'low' ? 140 : 420,
+    particleScale: reduced ? 0.25 : 1,               // 3D particles kept under Reduced motion (DEC-071)
+    cameraShake: !reduced,                           // Reduced motion: the camera never shakes (DEC-071)
+    dayNight: full && !reduced,                      // no day/night sweep under Reduced motion (for B10's cycle; none runs yet)
     decExtras: full && !reduced && !lowPower && decOn('extras3d', flags),   // December 3D extras: Full only, and only once switched on
   };
 }

@@ -109,3 +109,29 @@ test('keyboard hints are drawn by CSS, so they never join the text a button show
   assert.match(play, /class: 'k', 'data-k': this\.k\('tower' \+ \(i \+ 1\)\)/, 'the hint shows the key as the player bound it (v1.70.1)');
   assert.match(play, /class: 'key', 'data-k': key/);
 });
+
+// ---------- v1.70.2 (DEC-072, DEC-076): every new screen-reader name ----------
+import { EN } from '../src/ui/i18n.js';
+test('the battle bar, the build menus and the tower card have names a screen reader can read (v1.70.2)', () => {
+  const play = read('src/ui/play.js');
+  // the keep and wall bars are meters with their numbers
+  assert.match(play, /\[\[e\.castleBar, 'sr\.keepBar'\], \[e\.wallBar, 'sr\.wallBar'\]\]\) \{ b\.setAttribute\('role', 'meter'\); b\.setAttribute\('aria-label', t\(key\)\);/);
+  assert.match(play, /e\.castleBar\.setAttribute\('aria-valuetext', t\('sr\.hpOf', \{ n: Math\.ceil\(g\.castle\.hp\), max: Math\.round\(g\.castle\.maxHp\) \}\)\)/);
+  assert.match(play, /e\.wallBar\.setAttribute\('aria-valuetext', t\('sr\.hpOf'/);
+  // gold and wave counters
+  assert.match(play, /e\.goldBox = h\('div', \{ class: 'hud-stat gold', title: 'Gold', role: 'group', 'aria-label': t\('sr\.gold', \{ n: 0 \}\)/);
+  assert.match(play, /e\.goldBox\.setAttribute\('aria-label', t\('sr\.gold', \{ n: fmt\(v\) \}\)\)/);
+  assert.match(play, /e\.waveBox = h\('div', \{ class: 'hud-wave', role: 'group'/);
+  assert.match(play, /e\.waveBox\.setAttribute\('aria-label', t\('sr\.wave', \{ wave: e\.wave\.textContent, where: e\.biome\.textContent \}\)\)/);
+  // the quick build menu says the price and whether you can pay; the tower bar already says name, key and price
+  assert.match(play, /b\.setAttribute\('aria-label', t\('sr\.buildItem', \{ name: TOWERS\[id\]\.name, cost: b\.querySelector\('\.qb-c'\)\.textContent \}\) \+ \(poor && !capped \? t\('sr\.short'\) : ''\)\)/);
+  // the tower card is a named region
+  assert.match(play, /panel\.setAttribute\('role', 'region'\);/);
+  assert.match(play, /t\('sr\.towerCard', \{ name: TOWERS\[sel\.type\]\.name, tier:/);
+  // every sr.* string the battle uses exists and fills its numbers
+  for (const m of play.matchAll(/t\('(sr\.[\w.]+)'[,)]/g)) assert.ok(m[1] in EN, m[1]);
+  for (const k of ['garrison', 'war', 'plot']) assert.ok(EN['sr.panel.' + k], k);
+  assert.equal(EN['sr.towerCard'], '{name}, tier {tier}, health {hp} of {max}');
+  // label in name (WCAG 2.5.3): the gold label starts with the word the tooltip and title use
+  assert.ok(EN['sr.gold'].startsWith('Gold'));
+});

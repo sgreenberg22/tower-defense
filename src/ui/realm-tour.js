@@ -1,4 +1,5 @@
 // "How the Realm works": a short animated tour over the real map. Opens once on a player's first visit to the Realm and from a button any time.
+import { motionReduced } from './a11y.js';
 import { h, modal, bar, fmt } from './dom.js';
 import { mapWidget } from './mapview.js';
 import { SCENES, CITIZENS, RALLY_GOAL, crowdAt, rowsAt, giftAt } from './realm-tour-script.js';
@@ -10,7 +11,7 @@ const ROW_NAME = { day: '📅 Daily Rally', week: '🗓 Weekly Muster', month: '
 
 export function showRealmTour(app, { onClose } = {}) {
   const p = app.profile;
-  const reduced = !!p.settings.reducedMotion;
+  const reduced = motionReduced(p.settings);
   let idx = 0, t = 0, playing = !reduced, raf = 0, last = 0, lastHeld = SCENES[0].held(0), alive = true;
 
   const widget = mapWidget({ held: lastHeld, selected: -1 });

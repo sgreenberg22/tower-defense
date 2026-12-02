@@ -80,6 +80,8 @@ tools/sim.mjs                 headless balance bot (--json); tools/simrecord.mjs
 src/core/migrate.js           save versions and migration steps (v1.70)
 src/ui/keys.js, cursor.js      the keymap (rebindable) and the keyboard/gamepad plot cursor (v1.70.1)
 src/ui/input.js               gamepads, read from the run loop (v1.70.1); rebind screen in src/ui/rebind.js
+src/ui/palette.js, a11y.js     colour tokens, patterns and the accessibility settings (v1.70.2)
+src/ui/announce.js, tips.js    screen-reader lines in a run, tooltips for icon-only controls (v1.70.2)
 docs/MODES.md                 every mode: board, seed rule, validation
 tests/                        unit + balance tests, API smoke test
 docs/DESIGN.md                design doc: systems, formulas, tables, schema, API, risks
@@ -1347,3 +1349,36 @@ Keyboard-only play, your own keys, and gamepads. Touch is unchanged.
 - **Saves**: profile v2→v3 adds `settings.keys` (empty = the defaults); fixture `tests/fixtures/profile-1.70.0.json`.
 - **Balance**: unchanged (no numbers moved; the engine is untouched).
 - Tests: `tests/dec-input.test.mjs` (keymap, rebinding, the cursor, a keyboard-only run and a controller-only run that clear waves headless, rumble, dialogs), plus the v3 step in `tests/dec-migrate.test.mjs`.
+
+## Accessibility and readability — v1.70.2
+
+Colourblind palettes that never rely on colour alone, a text size, high contrast, reduced motion that reaches every corner, and more for screen readers.
+
+- **Palettes** (`src/ui/palette.js`): the Colorblind setting is now a choice, Off, Deuteranopia, Protanopia or Tritanopia, built on the Okabe-Ito colours. Every meaning-carrying colour in a run (health bars, foe class rings, damage numbers, the wave strip, selection and range rings) is a token of `renderer.pal`, in 2D and 3D. With a colourblind palette on, shapes and patterns carry the meaning too: a dashed ring under flyers, a double ring under armour, a ticked ring under bosses; dotted and striped bands on a health bar below half and below a quarter; a pattern for each status (slow, poison, burn, shred) by its damage type; ✦ ▲ ● on magic, fire and poison damage numbers; cross-hatch, dots and bars on the wave strip. Patterns are tiny tiles made into a `CanvasPattern` once per canvas and colour (`patternFor`), never per frame. Every token reads 3:1 on every biome ground over a black halo (tested). The placement ghost shows ✓ or ✕ as well as its colour.
+- **Text size** (Normal, Large, Larger): every rem font size is multiplied by `--text-scale`, so text grows and the layout does not (Interface size still scales everything). In a run the ability row grows and the Keep/Wall bars move to the gold line instead of clipping.
+- **High contrast**: white text, solid black panels with light outlines, no faded disabled buttons.
+- **Reduced motion** (`motionReduced()` in `src/ui/a11y.js`): the setting or the device's `prefers-reduced-motion`, asked by every animation in JS. 3D: no camera shake and a quarter of the particles (`qualityCaps().cameraShake`, `particleScale`, `dayNight` for B10).
+- **Hints**: Off, Some (only the marks on the field: road arrows, upgrade arrows) or All (as before). `hintOn(settings, 'field'|'tip')` is the one check for every hint, December's included.
+- **Damage number size**: Small, Medium, Large.
+- **Screen readers**: the Keep and Wall bars are meters with their numbers, gold and wave are named, the quick-build menu says each price and whether you can pay, the tower card is a named region. A polite live region (`#sr-alerts`, `src/ui/announce.js`) reads the keep at 75, 50 and 25 percent and each boss's arrival, at most one line every 3 seconds.
+- **Tooltips** (`src/ui/tips.js`): an icon-only control (❚❚, ⟲, ✕, 🔇, a tower with its price) shows its name when the keyboard reaches it, on a half-second press on touch (the press then does nothing else), or on a tap for marked counters like gold.
+- **Focus rings**: every button, tab, card and focusable element shows a gold ring with a dark edge for the keyboard.
+- **Photosensitivity** (`FlashGuard` in `src/game/fx.js`): at most three big flashes in any second — large flashes, the red edge pulse on a breach and the 3D lightning flare.
+- **Saves**: profile v3→v4 turns `settings.colorblind` from true/false into a palette id (true → `deuteranopia`); `textSize`, `highContrast`, `hints` and `dmgSize` arrive with their defaults. Fixture `tests/fixtures/profile-1.70.1.json`.
+- **Balance**: unchanged (no numbers moved; the engine's `hit` event now also says the damage type, for the glyph).
+- Tests: `tests/dec-a11y.test.mjs`, the new names in `tests/a11y.test.mjs`, the v4 step in `tests/dec-migrate.test.mjs`.
+
+### Accessibility options (Settings › Accessibility)
+
+| Option | Choices | Default |
+|---|---|---|
+| Colorblind palette | Off, Deuteranopia, Protanopia, Tritanopia | Off (a save that had it on: Deuteranopia) |
+| Text size | Normal, Large, Larger | Normal |
+| High contrast | on / off | off |
+| Reduced motion | on / off | off, or on when the device asks for less motion (first run) |
+| Hints | Off, Some, All | All |
+| Damage number size | Small, Medium, Large | Medium |
+| Large controls | on / off | off |
+| Screen shake | on / off | on |
+
+Elsewhere: Interface size (Display), Damage numbers (Display), Vibration and your own keys (Controls), a gamepad (any time).

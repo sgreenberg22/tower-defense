@@ -3,7 +3,11 @@
 // flash of light. Everything is pooled in a few instanced meshes, so a big wave costs a handful of draw calls.
 // The simulation never knows: render3d.js feeds this from the game state and from the play screen's impact events.
 
+import { FlashGuard } from './fx.js';
+
 const TAU = Math.PI * 2;
+// The n-th new particle (1, 2, 3…) of a pool is kept at this scale: 1 keeps all, 0.25 keeps every 4th (DEC-071).
+export function keepParticle(n, scale = 1) { return scale >= 1 || n % Math.max(1, Math.round(1 / Math.max(0.01, scale))) === 0; }
 
 // One pool of instanced particles. Each particle: position, velocity, life, size curve and colour curve.
 class Pool {
@@ -15,7 +19,11 @@ class Pool {
     this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.v = new THREE.Vector3(); this.s = new THREE.Vector3(); this.c = new THREE.Color(); this.c2 = new THREE.Color();
     this.mesh.setColorAt(0, this.c.set('#ffffff'));
   }
-  add(p) { if (this.list.length >= this.cap) this.list.shift(); p.t = 0; this.list.push(p); return p; }
+  // `owner.particleScale` below 1 (Reduced motion) keeps only that share of a particle pool's new particles: 0.25 → every 4th.
+  add(p) {
+    if (this.sparse && !keepParticle((this.n = (this.n || 0) + 1), this.owner.particleScale)) return p;
+    if (this.list.length >= this.cap) this.list.shift(); p.t = 0; this.list.push(p); return p;
+  }
   update(dt) {
     const { m4, q, e, v, s, c, c2 } = this;
     let n = 0;
@@ -95,6 +103,10 @@ export class Fx3D {
     for (const p of [this.meteors, this.arrows, this.spikes, this.shells, this.rubble]) p.mesh.castShadow = true;
     this.group.add(this.dome);
     for (const p of [this.scorch, this.ring, this.smoke, this.debris, this.fire, this.spark, this.balls, this.rocks, this.bolts, this.meteors, this.shells, this.rubble, this.notes, this.arrows, this.spikes, this.shards, this.glows, this.bolt, this.motes, this.thin]) this.group.add(p.mesh);
+    // Particle pools thin out under Reduced motion (DEC-071); projectiles, arrows and markers never do.
+    this.particleScale = 1;
+    this.flashGuard = new FlashGuard();
+    for (const p of [this.fire, this.smoke, this.debris, this.spark, this.motes, this.notes, this.rubble]) { p.sparse = true; p.owner = this; }
     this.seen = new WeakSet();
     // one light for every flash (always in the scene so materials never need recompiling)
     this.light = new THREE.PointLight('#ffb35a', 0, 6, 1.6); this.light.position.set(0, -10, 0); this.group.add(this.light);
@@ -350,6 +362,7 @@ export class Fx3D {
     for (let i = 0; i < 10; i++) { const a = Math.random() * TAU, sp = 1.5 + Math.random() * 2.5; this.spark.add({ x, y: 0.1, z: y, vx: Math.cos(a) * sp, vy: 1 + Math.random() * 2.5, vz: Math.sin(a) * sp, g: 7, life: 0.35, size: (k) => 0.03 * (1 - k), c0: '#ffffff', c1: '#6aa0ff' }); }
     this.ring.add({ x, y: 0.05, z: y, life: 0.3, size: (k) => (big ? 0.9 : 0.6) * (0.3 + k), c0: '#9ab8ff', c1: '#2040a0', fade: 1 });
     this.scorch.add({ x, y: 0.02, z: y, life: 3, size: (k) => (big ? 0.9 : 0.6) * (k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1), c0: '#ffffff' });
+    if (!this.flashGuard.allow(performance.now() / 1000)) return;   // the flare of light: at most three a second (DEC-082)
     this.light.color.set('#a8c4ff'); this.light.position.set(x, 1.5, y); this.light.intensity = big ? 3 : 2; this.light.distance = 6; this.lightT = 0.15;
     setTimeout(() => this.light.color.set('#ffb35a'), 160);
   }

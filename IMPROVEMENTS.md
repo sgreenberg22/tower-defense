@@ -1,7 +1,7 @@
 # IMPROVEMENTS
 
 Progress on the improvement list. `[x]` shipped, `[=]` already in the game (checked in the code), `[ ]` not done yet (with the reason where there is one).
-**Shipped: 137 · already present: 41 · open: 208**
+**Shipped: 143 · already present: 41 · open: 202**
 
 
 
@@ -390,18 +390,18 @@ Progress on the improvement list. `[x]` shipped, `[=]` already in the game (chec
 
 ## UX · Accessibility, onboarding, polish
 
-- [ ] UX-01 Colour-blind palette setting: a safe palette for enemy types, damage text, wave preview and health bars (currently there are 10 files mentioning colourblind, check what exists and complete it).
-- [ ] UX-02 Text size setting that scales the HUD, separate from `--ui-scale` for the canvas.
+- [x] UX-01 Colour-blind palette setting: a safe palette for enemy types, damage text, wave preview and health bars (currently there are 10 files mentioning colourblind, check what exists and complete it). — DEC-061/062/064/065: src/ui/palette.js, Off/Deuteranopia/Protanopia/Tritanopia (Okabe-Ito), ring shapes per foe class, patterns per status and health band, glyphs on damage numbers, 2D and 3D (profile v4)
+- [x] UX-02 Text size setting that scales the HUD, separate from `--ui-scale` for the canvas. — DEC-067: Normal/Large/Larger; every rem font size times --text-scale
 - [=] UX-03 A "Large controls" setting for the in-run HUD (44 px targets) as an opt-in that trades board height. — already there: Shipped in v1.63
-- [ ] UX-04 Reduce-motion test: every new feature respects `prefers-reduced-motion`.
+- [x] UX-04 Reduce-motion test: every new feature respects `prefers-reduced-motion`. — DEC-069/071: motionReduced() (setting or device) everywhere; 3D: no camera shake, ¼ particles; tests/dec-a11y.test.mjs
 - [=] UX-05 Screen reader announcements for wave start, wave clear, boss arrival and defeat, via one polite `aria-live` region. — already there: Wave banner and toasts are already polite live regions
 - [x] UX-06 Landmarks: wrap the HUD and board in labelled regions (open axe `region` warning). — main landmark
-- [ ] UX-07 High-contrast theme toggle for text and HUD.
+- [x] UX-07 High-contrast theme toggle for text and HUD. — DEC-068: Settings › Accessibility › High contrast
 - [ ] UX-08 One-handed layout: HUD controls reachable by thumb in portrait.
 - [ ] UX-09 Haptics setting with intensity; today there is little (3 files).
 - [ ] UX-10 Sound: per-category volume (music, effects, alerts), and a mono audio option.
 - [ ] UX-11 Subtitles for boss lines (the boss banner text) in a larger size.
-- [ ] UX-12 Tooltips on every icon-only control (only one file uses tooltips). Keyboard-focusable and touch-friendly (tap to show).
+- [x] UX-12 Tooltips on every icon-only control (only one file uses tooltips). Keyboard-focusable and touch-friendly (tap to show). — DEC-075: src/ui/tips.js (focus, long press, tap on data-tip)
 - [x] UX-13 A glossary page in the Guide (armour, magic resist, splash, pierce, DoT, crit). — Glossary in Codex rules
 - [=] UX-14 Guide search. — already there: Codex search already exists
 - [ ] UX-15 First-run flow: name, a one-screen "what is this game", then the first run, no more than 3 taps.
@@ -430,7 +430,7 @@ Progress on the improvement list. `[x]` shipped, `[=]` already in the game (chec
 - [ ] TX-10 Determinism test: every mode (`Game`, `AssaultGame`, `Champion`, `Commander`, Dominion battles) replays identically from a seed and an input log.
 - [x] TX-11 Save-schema version number with migration functions and tests for each prior version. (S) — DEC-001…005: src/core/migrate.js, profile v2, run saves carry v, fixtures from 1.60/1.66/1.69.2
 - [x] TX-12 Content integrity test: every id referenced in `balance.js` tables (towers, enemies, bosses, boons, perks, orders, techs, wonders, achievements) resolves, with a message naming the broken reference. — Content integrity test
-- [ ] TX-13 Source-contract tests for every new UI string that carries an aria-label.
+- [x] TX-13 Source-contract tests for every new UI string that carries an aria-label. — DEC-076: tests/a11y.test.mjs (HUD meters, gold, wave, quick build, tower card)
 - [x] TX-14 Lint rule (a test) forbidding `Math.random` in engine code (determinism). — No Math.random in engine test, two calls fixed
 - [x] TX-15 Error boundary: a global `error` and `unhandledrejection` handler that shows a calm "Something went wrong, your progress is safe" screen with a "copy debug info" button. — Error screen with copy debug info
 - [ ] TX-16 A tiny local telemetry-free "debug panel" (long-press the version) showing seed, wave, fps, and the last 20 events, to make bug reports reproducible.
