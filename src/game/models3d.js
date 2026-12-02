@@ -2,6 +2,7 @@
 // Units are tiles. A model's origin is the middle of its tile at ground level; +x is "forward" (the way it aims).
 // Every builder returns { g, turret?, parts, tick(t, time) } and never touches the game: render3d.js feeds it state each frame.
 import { TOWERS } from '../data/balance.js';
+import { castleStage, stageFor, CASTLE_STAGES } from './damage-stages.js';
 
 const WOOD = '#8a5a32', DARK = '#2d2f36', STEEL = '#aab2c0', GOLD = '#f2b33d';
 
@@ -440,7 +441,9 @@ function buildCastleParts(kit, sk, g, p) {
   for (const sz of [-1, 1]) { const r = kit.box(0.7, 0.04, 0.34, R, 0, 1.69, -0.3 + sz * 0.13); r.rotation.x = sz * 0.75; g.add(r); }
   // the gatehouse, its battlements, an arched gate with a portcullis, and banners either side
   g.add(kit.box(1.0, 1.15, 0.8, W, 0, 0.06, 0.0));
-  g.add(row('gbat', 5, 0.22, 0.14, 0.14, 0.8, 1.21, 0.0, W));
+  // its battlements: four merged, and the right-hand one on its own so it can fall at half health (DEC-269)
+  g.add(kit.merged('gbat4', [-0.44, -0.22, 0, 0.22].map((x) => ({ geo: kit.BOXG(0.14, 0.14, 0.8), x, y: 1.21 + 0.07, z: 0.0 })), W));
+  p.merlon = kit.box(0.14, 0.14, 0.8, W, 0.44, 1.21, 0.0); g.add(p.merlon);
   g.add(row('gwin', 2, 0.5, 0.07, 0.14, 0.03, 0.8, 0.41, '#2a2f4f'));
   g.add(kit.box(0.36, 0.42, 0.04, '#2a1c14', 0, 0.06, 0.41));
   g.add(kit.cyl(0.18, 0.18, 0.04, '#2a1c14', 12, 0, 0.47, 0.41).rotateX(Math.PI / 2));
@@ -470,14 +473,60 @@ function buildCastleParts(kit, sk, g, p) {
     g.add(s); p.stakes.push(s);
   }
   p.heroPerch = { x: 0, y: 1.26, z: 0.0 };
+  buildCastleDamage(kit, sk, g, p);
 }
 
-export function tickCastle(m, game, T, sk) {
+// Damage stages in 3D (v1.70.4, DEC-269), the same thresholds as the 2D keep (src/game/damage-stages.js): cracks on the
+// gatehouse and the left tower at 75% HP, more cracks plus the fallen merlon and rubble at 50%, fire at 25%. All of it is
+// built once, hidden, and shown by tickCastle (no geometry made during a battle). Smoke and embers come from Fx3D.
+function buildCastleDamage(kit, sk, g, p) {
+  const THREE = kit.THREE, dark = '#1d1a20';
+  const crack = (pts, z, ry = 0) => pts.map(([x, y, rz, len]) => ({ geo: kit.BOXG(0.018, len, 0.012), x, y, z, rz, ry }));
+  // stage 1: a zigzag down the gate's left side and one on the left tower
+  p.cracks1 = kit.merged('ccr1', [
+    ...crack([[-0.34, 0.95, 0.35, 0.16], [-0.3, 0.82, -0.3, 0.14], [-0.33, 0.7, 0.25, 0.12]], 0.405),
+    ...crack([[-0.88, 1.05, -0.3, 0.18], [-0.84, 0.9, 0.35, 0.14]], 0.37, 0.3),
+  ], dark);
+  // stage 2: the right side of the gate and the right tower too
+  p.cracks2 = kit.merged('ccr2', [
+    ...crack([[0.3, 1.0, -0.35, 0.18], [0.34, 0.86, 0.3, 0.14], [0.29, 0.74, -0.2, 0.12]], 0.405),
+    ...crack([[0.9, 0.7, 0.3, 0.2], [0.94, 0.54, -0.35, 0.14]], 0.37, -0.3),
+  ], dark);
+  // the fallen merlon and rubble in the courtyard
+  p.rubble = kit.merged('crub', [
+    { geo: kit.BOXG(0.14, 0.14, 0.3), x: 0.62, y: 0.13, z: 0.7, rx: 0.4, ry: 0.7, rz: 1.2 },
+    ...[[-0.55, 0.72, 0.07], [0.42, 0.82, 0.05], [-0.2, 0.86, 0.045], [0.8, 0.62, 0.06], [-0.75, 0.6, 0.05]].map(([x, z, r], i) => ({ geo: kit.BOXG(r * 1.6, r * 1.2, r * 1.4), x, y: 0.06 + r * 0.5, z, ry: i * 1.3, rz: i * 0.4 })),
+  ], sk.wall2);
+  // fire: flames that need no light (additive, unlit) in the left tower's window and on the gatehouse roof
+  const mat = new THREE.MeshBasicMaterial({ color: '#ff9a3a', transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+  const core = new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+  p.fire = new THREE.Group(); p.flames = [];
+  for (const [x, y, z, sc] of [[-0.95, 0.78, 0.36, 1], [0.3, 1.21, 0.15, 0.8], [-0.2, 1.21, -0.1, 0.6]]) {
+    const f = new THREE.Mesh(kit.G('cfire', () => new THREE.ConeGeometry(0.07, 0.24, 6).translate(0, 0.12, 0)), mat);
+    const c = new THREE.Mesh(kit.G('cfire2', () => new THREE.ConeGeometry(0.04, 0.15, 6).translate(0, 0.075, 0)), core);
+    f.position.set(x, y, z); c.position.set(x, y, z + 0.01); f.scale.setScalar(sc); c.scale.setScalar(sc); f.userData.sc = c.userData.sc = sc; f.renderOrder = c.renderOrder = 3; f.userData.noShadow = c.userData.noShadow = true;
+    p.fire.add(f, c); p.flames.push(f, c);
+  }
+  p.smokeAt = [{ x: -0.95, y: 1.6, z: 0.1 }, { x: 0.3, y: 1.45, z: 0.15 }];
+  for (const o of [p.cracks1, p.cracks2, p.rubble]) { o.castShadow = false; o.visible = false; g.add(o); }
+  p.fire.visible = false; g.add(p.fire);
+}
+
+export function tickCastle(m, game, T, sk, still = false) {
   const wf = game.wall.maxHp > 0 ? game.wall.hp / game.wall.maxHp : 0, n = m.p.stakes.length, alive = Math.ceil(n * Math.max(0, wf));
+  const ws = stageFor(wf, CASTLE_STAGES);   // DEC-270: the palisade's stakes lean from half health
   m.p.stakes.forEach((s, i) => {
     const d = Math.abs(i - (n - 1) / 2), intact = alive > 0 && d <= (alive - 1) / 2 + 0.01;
-    s.scale.y = intact ? 1 : 0.3; s.visible = game.wall.maxHp > 0;
+    s.scale.y = intact ? (ws >= 1 && i % 3 === 1 ? 0.8 : 1) : 0.3; s.visible = game.wall.maxHp > 0;
+    s.rotation.z = intact && ws >= 2 ? (i % 2 ? 0.14 : -0.14) : 0;
   });
+  // the keep's damage stage (DEC-269)
+  const st = castleStage(game.castle.hp, game.castle.maxHp), p = m.p;
+  m.stage = st;
+  if (p.cracks1) {
+    p.cracks1.visible = st >= 1; p.cracks2.visible = st >= 2; p.rubble.visible = st >= 2; p.merlon.visible = st < 2; p.fire.visible = st >= 3;
+    if (st >= 3) p.flames.forEach((f, i) => { const k = still ? 1 : 0.85 + 0.25 * Math.abs(Math.sin(T * (9 + i) + i)); f.scale.y = f.userData.sc * k * (i % 2 ? 0.9 : 1); });
+  }
   const f = m.p.flag, pos = f.geometry.attributes.position;
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i); pos.setZ(i, Math.sin(T * 6 + x * 9) * 0.04 * (x + 0.2) * 3); }
   pos.needsUpdate = true;

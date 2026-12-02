@@ -643,6 +643,7 @@ export function settingsModal(app, inGame, first = app.settingsTab || 'sound') {
     sound: () => [slider('Master volume', 'master'), slider('Effects', 'sfx'), slider('Music', 'music'), toggle('Mute everything', 'muted')],
     display: () => [
       seg('Graphics', 'quality', QUALITY_STEPS, QUALITY_HINT),
+      seg(t('gfx.impacts'), 'impactFx', ['auto', 'on', 'off'].map((v) => [v, t('gfx.impacts.' + v)]), Object.fromEntries(['auto', 'on', 'off'].map((v) => [v, t('gfx.impacts.' + v + '.hint')]))),   // v1.70.4 (DEC-284)
       seg('Damage numbers', 'dmgNumbers', [['off', 'Off'], ['hero', 'Yours + crits'], ['all', 'All']]),
       h('label', { class: 'field' }, 'Interface size', h('input', { type: 'range', min: 0.85, max: 1.3, step: 0.05, value: s.uiScale, oninput: (e) => { s.uiScale = Number(e.target.value); app.applySettings(); } })),
       h('div', { class: 'field' }, h('b', {}, 'Realm theme'), h('div', { class: 'row' }, h('span', { class: 'muted' }, themeLabel(p)), h('span', { class: 'spacer' }),

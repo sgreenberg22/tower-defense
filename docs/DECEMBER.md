@@ -312,31 +312,31 @@ Do not rebuild these. December entries extend them where noted.
 | DEC-259 | Modes | Conquest retreat keeps partial supply | `src/game/assault.js` | S | — | DUPLICATE-of CQ-04 | STRETCH | B09 |
 | DEC-260 | Modes | More Modes screen cards for Practice, Blind, Mirror with best lines | `src/ui/local.js` | S | DEC-239, DEC-243, DEC-246 | NEW | STRETCH | B09 |
 | DEC-261 | Modes | Season XP rules for the new modes (Practice gives none) | `src/meta/season.js`, `tests/season-road.test.mjs` | S | DEC-239 | NEW | MUST | B09 |
-| DEC-262 | Graphics | 3D day/night cycle per wave (sun angle and colour lerp) — visual only, Full quality | `src/game/render3d.js` | M | DEC-016 | NEW | MUST | B10 |
-| DEC-263 | Graphics | Night half of the cycle: moonlight and tower torches; never changes targeting (unlike Night Siege) | `src/game/render3d.js` | M | DEC-262 | NEW | STRETCH | B10 |
-| DEC-264 | Graphics | Test: day/night off at Light/Balanced and with Reduced motion; no engine reads it | `tests/dec-gfx.test.mjs` | S | DEC-262 | NEW | MUST | B10 |
-| DEC-265 | Graphics | Impact particles by damage type (physical sparks, fire embers, magic motes, frost shards) in 2D | `src/game/fx.js` | M | — | NEW | MUST | B10 |
-| DEC-266 | Graphics | Impact particles in 3D using pooled instanced meshes (`Fx3D` pools) | `src/game/fx3d.js` | M | DEC-265 | NEW | STRETCH | B10 |
-| DEC-267 | Graphics | Object pooling for projectiles and floating text; sim results must stay identical | `src/game/engine.js`, `src/game/fx.js` | M | — | DUPLICATE-of TX-05 | MUST | B10 |
-| DEC-268 | Graphics | Castle damage stages at 75/50/25% HP in 2D (today: two stages at 30%/60% lost) | `src/game/castle-art.js` | M | — | NEW | MUST | B10 |
-| DEC-269 | Graphics | Castle damage stages in 3D: cracks, fallen merlon, fire (today: smoke above 50%) | `src/game/render3d.js`, `src/game/models3d.js` | M | DEC-268 | NEW | MUST | B10 |
-| DEC-270 | Graphics | Wall/palisade damage stages match the castle thresholds | `src/game/castle-art.js`, `src/game/render3d.js` | S | DEC-268 | NEW | STRETCH | B10 |
-| DEC-271 | Graphics | Tower damage visuals at 50%/25% HP (soot, tilt) | `src/game/render.js`, `src/game/render3d.js` | S | — | NEW | STRETCH | B10 |
-| DEC-272 | Graphics | Test: stage function returns 0–3 at the thresholds; draw path exercised headless | `tests/dec-gfx.test.mjs` | S | DEC-268 | NEW | MUST | B10 |
-| DEC-273 | Graphics | Lazy-load 3D modules only when a 3D view starts | `src/ui/play.js`, `src/game/render3d.js` | M | — | DUPLICATE-of TX-08 | STRETCH | B10 |
-| DEC-274 | Graphics | Cull off-screen draws on the 32×20 Warrior map | `src/game/render3d.js` | S | — | DUPLICATE-of TX-07 | STRETCH | B10 |
-| DEC-275 | Graphics | 3D foam wake and 1.5 s sinking fade for ships | `src/game/render3d.js`, `src/game/naval.js` | M | — | DUPLICATE-of SS-16 | STRETCH | B10 |
-| DEC-276 | Graphics | Summary share image (canvas → PNG) with download | `src/ui/screens.js` | M | — | DUPLICATE-of UX-20 | STRETCH | B10 |
-| DEC-277 | Graphics | Hit flash on foes replaced by an outline tint under Reduced motion | `src/game/render.js` | S | DEC-069 | NEW | STRETCH | B10 |
-| DEC-278 | Graphics | Boss entrance: 1 s camera ease in 3D (skipped with Reduced motion) | `src/game/render3d.js` | S | — | NEW | STRETCH | B10 |
-| DEC-279 | Graphics | Muzzle flashes for Gatling, Cannon, Artillery in 2D | `src/game/fx.js` | S | DEC-265 | NEW | STRETCH | B10 |
-| DEC-280 | Graphics | Persistent scorch decals capped at 40, cleared each wave | `src/game/render.js`, `src/game/fx3d.js` | S | DEC-265 | NEW | STRETCH | B10 |
-| DEC-281 | Graphics | Frame-time record with all December effects at Full on a 2019 phone profile | `tools/fps.mjs` | S | DEC-266, DEC-262 | NEW | STRETCH | B10 |
-| DEC-282 | Graphics | Frostfair: snow on castle and towers in 3D during the event | `src/game/render3d.js`, `src/game/weather3d.js` | S | DEC-180 | NEW | STRETCH | B10 |
-| DEC-283 | Graphics | Light quality budget: max 60 live 2D particles; test | `src/game/fx.js`, `tests/dec-gfx.test.mjs` | S | DEC-265 | NEW | MUST | B10 |
-| DEC-284 | Graphics | Settings: "Impact effects" toggle (default on at Full) | `src/ui/screens.js` | S | DEC-265 | NEW | STRETCH | B10 |
-| DEC-285 | Graphics | Sunken City water ripples (2D cached, 3D shader-free) | `src/game/render.js`, `src/game/render3d.js` | S | DEC-194 | NEW | STRETCH | B10 |
-| DEC-286 | Graphics | Foundry furnace light flicker obeys the flash guard | `src/game/render3d.js` | S | DEC-193, DEC-082 | NEW | STRETCH | B10 |
+| DEC-262 | Graphics | 3D day/night cycle per wave (sun angle and colour lerp) — visual only, Full quality | `src/game/render3d.js` | M | DEC-016 | NEW | MUST ✓ | B10 |
+| DEC-263 | Graphics | Night half of the cycle: moonlight and tower torches; never changes targeting (unlike Night Siege) | `src/game/render3d.js` | M | DEC-262 | NEW | STRETCH ✓ | B10 |
+| DEC-264 | Graphics | Test: day/night off at Light/Balanced and with Reduced motion; no engine reads it | `tests/dec-gfx.test.mjs` | S | DEC-262 | NEW | MUST ✓ | B10 |
+| DEC-265 | Graphics | Impact particles by damage type (physical sparks, fire embers, magic motes, frost shards) in 2D | `src/game/fx.js` | M | — | NEW | MUST ✓ | B10 |
+| DEC-266 | Graphics | Impact particles in 3D using pooled instanced meshes (`Fx3D` pools) | `src/game/fx3d.js` | M | DEC-265 | NEW | STRETCH ✓ | B10 |
+| DEC-267 | Graphics | Object pooling for projectiles and floating text; sim results must stay identical | `src/game/engine.js`, `src/game/fx.js` | M | — | DUPLICATE-of TX-05 | MUST ✓ | B10 |
+| DEC-268 | Graphics | Castle damage stages at 75/50/25% HP in 2D (today: two stages at 30%/60% lost) | `src/game/castle-art.js` | M | — | NEW | MUST ✓ | B10 |
+| DEC-269 | Graphics | Castle damage stages in 3D: cracks, fallen merlon, fire (today: smoke above 50%) | `src/game/render3d.js`, `src/game/models3d.js` | M | DEC-268 | NEW | MUST ✓ | B10 |
+| DEC-270 | Graphics | Wall/palisade damage stages match the castle thresholds | `src/game/castle-art.js`, `src/game/render3d.js` | S | DEC-268 | NEW | STRETCH ✓ | B10 |
+| DEC-271 | Graphics | Tower damage visuals at 50%/25% HP (soot, tilt) | `src/game/render.js`, `src/game/render3d.js` | S | — | NEW | STRETCH ✓ | B10 |
+| DEC-272 | Graphics | Test: stage function returns 0–3 at the thresholds; draw path exercised headless | `tests/dec-gfx.test.mjs` | S | DEC-268 | NEW | MUST ✓ | B10 |
+| DEC-273 | Graphics | Lazy-load 3D modules only when a 3D view starts | `src/ui/play.js`, `src/game/render3d.js` | M | — | DUPLICATE-of TX-08 | STRETCH (deferred: play.js and assault.js use Renderer3D for instanceof checks throughout; three.js itself already loads lazily (loadThree). Splitting the 3D modules out needs that refactor and a device check; not done in B10) | B10 |
+| DEC-274 | Graphics | Cull off-screen draws on the 32×20 Warrior map | `src/game/render3d.js` | S | — | DUPLICATE-of TX-07 | STRETCH (deferred: culling on the Warrior map needs 3D profiling on a phone, and headless Chrome has no WebGL; not done in B10) | B10 |
+| DEC-275 | Graphics | 3D foam wake and 1.5 s sinking fade for ships | `src/game/render3d.js`, `src/game/naval.js` | M | — | DUPLICATE-of SS-16 | STRETCH (deferred: a ship's wake and sinking fade need 3D tuning on Sea Siege maps that cannot be checked without WebGL; not done in B10) | B10 |
+| DEC-276 | Graphics | Summary share image (canvas → PNG) with download | `src/ui/screens.js` | M | — | DUPLICATE-of UX-20 | STRETCH (deferred: a share image is a new summary-screen feature (canvas to PNG, download and share), not an in-run effect; not done in B10) | B10 |
+| DEC-277 | Graphics | Hit flash on foes replaced by an outline tint under Reduced motion | `src/game/render.js` | S | DEC-069 | NEW | STRETCH ✓ | B10 |
+| DEC-278 | Graphics | Boss entrance: 1 s camera ease in 3D (skipped with Reduced motion) | `src/game/render3d.js` | S | — | NEW | STRETCH (deferred: a boss camera ease has to agree with the chase, wall and keyboard-aim cameras and cannot be checked without WebGL; not done in B10) | B10 |
+| DEC-279 | Graphics | Muzzle flashes for Gatling, Cannon, Artillery in 2D | `src/game/fx.js` | S | DEC-265 | NEW | STRETCH ✓ | B10 |
+| DEC-280 | Graphics | Persistent scorch decals capped at 40, cleared each wave | `src/game/render.js`, `src/game/fx3d.js` | S | DEC-265 | NEW | STRETCH ✓ | B10 |
+| DEC-281 | Graphics | Frame-time record with all December effects at Full on a 2019 phone profile | `tools/fps.mjs` | S | DEC-266, DEC-262 | NEW | STRETCH (deferred: the 2D probe ships (tools/fps.mjs, 4x CPU, 390x844); a 3D record at Full needs WebGL and a 2019 phone) | B10 |
+| DEC-282 | Graphics | Frostfair: snow on castle and towers in 3D during the event | `src/game/render3d.js`, `src/game/weather3d.js` | S | DEC-180 | NEW | STRETCH (deferred: needs DEC-180 (Frostfair Winter Watch, B06 factions), not built yet) | B10 |
+| DEC-283 | Graphics | Light quality budget: max 60 live 2D particles; test | `src/game/fx.js`, `tests/dec-gfx.test.mjs` | S | DEC-265 | NEW | MUST ✓ | B10 |
+| DEC-284 | Graphics | Settings: "Impact effects" toggle (default on at Full) | `src/ui/screens.js` | S | DEC-265 | NEW | STRETCH ✓ | B10 |
+| DEC-285 | Graphics | Sunken City water ripples (2D cached, 3D shader-free) | `src/game/render.js`, `src/game/render3d.js` | S | DEC-194 | NEW | STRETCH (deferred: needs DEC-194 (Sunken City, B07 biomes), not built yet) | B10 |
+| DEC-286 | Graphics | Foundry furnace light flicker obeys the flash guard | `src/game/render3d.js` | S | DEC-193, DEC-082 | NEW | STRETCH (deferred: needs DEC-193 (Clockwork Foundry, B07 biomes), not built yet) | B10 |
 | DEC-287 | Heroes | Hero classes for Classic Hero Mode: Ranger, Engineer, Mage as a passive + one cooldown ability | `src/ui/herocontrols.js`, `src/game/engine.js`, `src/data/balance.js` | L | DEC-018 | NEW | STRETCH | B11 |
 | DEC-288 | Heroes | Ranger: Volley (5 arrows, cd 20 s) — distinct from the Arrow Rain castle art (no stacking) | `src/data/balance.js`, `src/game/engine.js` | M | DEC-287 | NEW | STRETCH | B11 |
 | DEC-289 | Heroes | Engineer: Instant Repair (one tower to full, cd 40 s); Mend art excluded when picked | `src/data/balance.js`, `src/game/engine.js` | M | DEC-287 | NEW | STRETCH | B11 |
@@ -575,6 +575,7 @@ Each batch is shippable on its own and must leave `npm test` (and `npm run check
 - **Save-format impact:** None.
 - **Sim impact:** None (visual only; pooling must not change sim results — assert).
 - **Server impact:** None.
+- **Status (v1.70.4):** shipped DEC-262, 264, 265, 267, 268, 269, 272, 283 (all 8 MUST) and DEC-263, 266, 270, 271, 277, 279, 280, 284 (STRETCH); DEC-273–276, 278, 281, 282, 285, 286 deferred (reasons in the table). No profile change (the new `impactFx` setting arrives through `SETTINGS_SCHEMA` defaults). Sim unchanged (avg 48.5 on main and on the branch, `docs/sim/RESULTS.md`; `tests/dec-gfx.test.mjs` also runs a seeded game with every effect attached and with the old projectile loop, and gets identical results). `DEC_FLAGS.extras3d` is now on (Full only). For later batches: damage stages in `src/game/damage-stages.js` (`castleStage`, `towerStage`, `CASTLE_LOOK`); the day/night curve in `src/game/daynight.js` (`hourForWave`, `sampleDay`, `DayClock`; `Renderer3D.dayNight` gates on `caps.dayNight` and skips Night Siege); 2D impacts `fx.impact(x, y, kind, power)` with `impactKind({ type, tower, poison })`, `fx.muzzle`, `fx.scorch`/`clearScorch`, caps `IMPACT_CAP`/`PART_CAP` (Light: 60 impacts inside the old 140 total); 3D `fx3.impact`, `fx3.torches`, `fx3.clearScorch` (gate on `caps.decExtras`); FX takes `fx.pal` and a presentation-only `fx.rand`; `renderer.highContrast`; `tools/fps.mjs` for frame times.
 
 ### B11 · Hero classes
 

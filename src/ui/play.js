@@ -8,7 +8,7 @@ import { plural } from '../core/plural.js';
 import { Game } from '../game/engine.js';
 import { Renderer, drawIcon } from '../game/render.js';
 import { Renderer3D, loadThree, TILTS } from '../game/render3d.js';
-import { FX, KILL_FX } from '../game/fx.js';
+import { FX, KILL_FX, impactKind } from '../game/fx.js';
 import { audio } from '../game/audio.js';
 import { currentTheme } from '../meta/events.js';
 import { TOWERS, TOWER_ORDER, TROOPS, TROOP_ORDER, GARRISON, ENEMIES, BOSSES, BOSS_DESC, BOONS, ARMORY, WEAPONS, GAME, WEATHER, COMBO, TIER, THREATS, ABILITIES, ART_KEYS, PLOTS, MASTERY_PERKS, UNDO, RECAP, PERK_STARS, hardening } from '../data/balance.js';
@@ -116,12 +116,12 @@ export class PlaySession {
     this.renderer.cosmetics = { castle: this.p.equip.castle, trail: this.p.equip.trail, towerSkin: this.p.equip.skin, hero: this.p.equip.hero };
     this.renderer.theme = currentTheme(this.p);
     this.renderer.colorblind = s.colorblind; this.renderer.hints = s.hints;
-    this.renderer.noWeatherFx = window.matchMedia('(max-width: 700px), (max-height: 520px)').matches; this.renderer.quality = s.quality; this.renderer.reduced = motionReduced(s);
+    this.renderer.noWeatherFx = window.matchMedia('(max-width: 700px), (max-height: 520px)').matches; this.renderer.quality = s.quality; this.renderer.reduced = motionReduced(s); this.renderer.highContrast = !!s.highContrast;
     this.renderer.onLootExpire = (l) => this.collectLoot(l, 1);
     this.streak = { n: 0, t: 0 };
     this.renderer.clanBanner = this.app.clan && clanPerkLevel(this.app.clan) >= 3 ? this.app.clan.color : null;
     this.fx = new FX();
-    this.fx.setQuality(s.quality); this.fx.reduced = motionReduced(s); this.fx.shakeOn = s.shake;
+    this.fx.setQuality(s.quality, s.impactFx); this.fx.reduced = motionReduced(s); this.fx.shakeOn = s.shake; this.fx.pal = this.renderer.pal;   // v1.70.4: impact effects and the palette for their colours
     this.sr = new Announcer(document.getElementById('sr-alerts'));   // keep health and boss arrivals for screen readers (DEC-073)
     this.vigGuard = new FlashGuard();                               // the red edge pulse: at most three a second (DEC-082)
     this.killFx = KILL_FX[this.p.equip.kill] || KILL_FX.poof;
@@ -226,7 +226,7 @@ export class PlaySession {
       gl.id = 'board3d'; gl.setAttribute('aria-hidden', 'true'); old.replaceWith(gl);
       let r3;
       try { r3 = new Renderer3D(this.canvas, gl, mode - 1); } catch (err) { this.p.settings.view3d = 0; gl.hidden = true; toast('3D view needs WebGL, which this device does not offer.'); return; }
-      for (const k of ['cosmetics', 'theme', 'colorblind', 'hints', 'noWeatherFx', 'quality', 'reduced', 'onLootExpire', 'clanBanner', 'anim', 'loot', 'corpses', 'trails', 'heroAim', 'selected', 'ghost', 'hover']) r3[k] = cur[k];
+      for (const k of ['cosmetics', 'theme', 'colorblind', 'hints', 'noWeatherFx', 'quality', 'reduced', 'highContrast', 'onLootExpire', 'clanBanner', 'anim', 'loot', 'corpses', 'trails', 'heroAim', 'selected', 'ghost', 'hover']) r3[k] = cur[k];
       r3.onLost = () => this.on3dLost();
       if (this.game.champ) r3.setChase(true);   // Warrior mode: the camera rides over your shoulder
       this.renderer = r3; this.wrap.classList.add('is3d'); this.wrap.classList.toggle('wall', r3.isWall); document.body.classList.add('on3d'); gl.hidden = false;
@@ -234,7 +234,7 @@ export class PlaySession {
       if (announce) toast(`3D view · ${TILTS[mode - 1].name}`);
     } else if (cur instanceof Renderer3D) {
       const r2 = new Renderer(this.canvas);
-      for (const k of ['cosmetics', 'theme', 'colorblind', 'hints', 'noWeatherFx', 'quality', 'reduced', 'onLootExpire', 'clanBanner', 'anim', 'loot', 'corpses', 'trails', 'heroAim', 'selected', 'ghost', 'hover']) r2[k] = cur[k];
+      for (const k of ['cosmetics', 'theme', 'colorblind', 'hints', 'noWeatherFx', 'quality', 'reduced', 'highContrast', 'onLootExpire', 'clanBanner', 'anim', 'loot', 'corpses', 'trails', 'heroAim', 'selected', 'ghost', 'hover']) r2[k] = cur[k];
       cur.destroy(); document.getElementById('board3d').hidden = true; this.wrap.classList.remove('is3d'); document.body.classList.remove('on3d');
       this.renderer = r2; this.resize();
       if (announce) toast('Classic view');
@@ -758,6 +758,18 @@ export class PlaySession {
     this.refreshAfford?.();
   }
 
+  // Impact particles where a shot lands (v1.70.4, DEC-265/266): sparks, embers, motes, shards or drops by damage type.
+  // The 2D view uses the pooled 2D particles; the 3D view its own instanced pools, on Full only (caps.decExtras).
+  // Presentation only: it reads the event, never the game, and draws nothing from the simulation's random stream.
+  impactFx({ x, y, kind, splash, type, tower, poison, crit }) {
+    if (kind === 'hero' || kind === 'heroBlast' || kind === 'earrow' || kind === 'jav') return;
+    const k = kind === 'meteor' ? 'fire' : impactKind({ type, tower, poison }), power = (crit ? 1.5 : 1) * (splash ? 1.25 : 1);
+    const fx3 = this.renderer.fx3;
+    if (fx3) { if (this.renderer.caps.decExtras) fx3.impact(x, y, k, power); return; }
+    this.fx.impact(x, y - (splash ? 0 : 0.15), k, power);
+    if (splash && (kind === 'ball' || kind === 'boulder' || kind === 'meteor') && !this.game.map.isSea?.(Math.floor(x), Math.floor(y))) this.fx.scorch(x, y, splash);
+  }
+
   // ---------------- engine events ----------------
   wire() {
     const g = this.game, fx = this.fx, s = this.p.settings;
@@ -765,14 +777,17 @@ export class PlaySession {
     wireWarrior(this);   // Warrior mode's swings, slams and level-ups (does nothing in other modes)
     g.on('shoot', ({ tower, kind }) => {
       if (kind === 'ball' || kind === 'boulder') this.renderer.fx3?.muzzle(tower, kind);
+      if (!this.renderer.fx3) fx.muzzle(tower.cx, tower.cy - 0.45, tower.aim ?? -Math.PI / 2, tower.type);   // DEC-279: a gun's flash in 2D (Gatling, Cannon, Artillery)
       if (kind === 'arrow' || kind === 'flak') audio.play('arrow');
       else if (kind === 'ball' || kind === 'boulder') { audio.play('cannon'); fx.burst(tower.cx, tower.cy - 0.35, 4, { color: ['#d9d9d9', '#aaa'], speed: 1, life: 0.4, gravity: -1, size: 0.08 }); }
       else if (kind === 'orb') audio.play('orb');
       else if (kind === 'bolt') audio.play('bolt');
       else if (kind === 'zap') audio.play('zap');
     });
-    g.on('impact', ({ x, y, kind, splash }) => {
+    g.on('impact', (ev) => {
+      const { x, y, kind, splash } = ev;
       if (kind === 'meteor') this.renderer.weather?.meteorStreak(x, y);
+      this.impactFx(ev);
       const wet = g.map.isSea?.(Math.floor(x), Math.floor(y));   // a shot into the sea throws up spray instead of earth
       if (wet && (kind === 'ball' || kind === 'boulder' || kind === 'meteor' || (kind === 'hero' && splash))) { this.renderer.fx3?.splash(x, y, splash || 0.6); fx.burst(x, y, 10, { color: ['#ffffff', '#bfe6f5', '#7cc4f0'], speed: 2.2, life: 0.55, size: 0.08, gravity: 4, lift: 2 }); fx.ring(x, y, (splash || 0.6) * 0.8, 'rgba(255,255,255,0.8)', 0.6, 0.06); }
       else if ((kind === 'ball' || kind === 'boulder' || kind === 'meteor' || (kind === 'hero' && splash)) && this.renderer.fx3) this.renderer.fx3.boom(x, y, splash || 0.6, kind);
@@ -784,7 +799,7 @@ export class PlaySession {
       } else if (kind === 'flak') fx.burst(x, y, 5, { color: ['#ffb347', '#fff'], speed: 2, life: 0.3, size: 0.06, gravity: 0 });
       else if (kind === 'orb') fx.burst(x, y, 5, { color: ['#c79bff', '#fff'], speed: 1.6, life: 0.35, size: 0.06, gravity: 0 });
     });
-    g.on('zap', ({ points, color }) => fx.zap(points, color));
+    g.on('zap', ({ points, color }) => { fx.zap(points, color); const e = points[points.length - 1]; if (e) this.impactFx({ x: e.x, y: e.y, kind: 'zap', type: 'storm' }); });
     g.on('nova', ({ x, y, r }) => { fx.ring(x, y, r, '#c79bff', 0.45, 0.12); fx.ring(x, y, r * 0.5, '#f0d8ff', 0.35, 0.08); audio.play('orb'); });
     g.on('dispel', ({ enemy }) => { if (once('dspl', 700)) fx.text(enemy.x, enemy.y - 0.7, 'Dispelled!', { color: '#d9b8ff', size: 0.24 }); });
     // v1.39 foes and weapons
@@ -796,7 +811,7 @@ export class PlaySession {
     g.on('bellToll', (o) => { audio.play('boom'); fx.shake(0.14, 0.25); this.renderer.fx3?.bell(o); for (let d = 1; d <= o.range; d += 1.5) fx.ring(o.ox + Math.cos(o.ang) * d, o.oy + Math.sin(o.ang) * d, 0.3 + d * Math.tan(o.arc), 'rgba(200,215,255,0.7)', 0.4, 0.06); });
     g.on('breakFree', ({ enemy }) => { const now = performance.now(); if (now - (this._bfT || 0) > 900) { this._bfT = now; fx.text(enemy.x, enemy.y - 0.6, 'Breaks free!', { color: '#ffb3a8', size: 0.24, life: 0.9 }); } });
     g.on('pulse', ({ x, y, r, tower }) => {
-      if (tower && tower.type === 'voidwell') { fx.ring(x, y, r, '#c9a8ff', 0.5, 0.12); fx.ring(x, y, r * 0.5, '#7a4fd0', 0.4, 0.1); audio.play('orb'); } else { fx.ring(x, y, r, '#bfefff', 0.5, 0.1); audio.play('frost'); }
+      if (tower && tower.type === 'voidwell') { fx.ring(x, y, r, '#c9a8ff', 0.5, 0.12); fx.ring(x, y, r * 0.5, '#7a4fd0', 0.4, 0.1); audio.play('orb'); } else { fx.ring(x, y, r, '#bfefff', 0.5, 0.1); audio.play('frost'); for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + fx.clock; this.impactFx({ x: x + Math.cos(a) * r * 0.6, y: y + Math.sin(a) * r * 0.45, kind: 'pulse', tower: 'frost' }); } }   // frost shards round the pulse (DEC-265)
     });
     g.on('hit', ({ enemy, dmg, crit, hero, headshot, type }) => {
       if (hero) this.heroCtl?.hit(crit || headshot);
@@ -967,6 +982,7 @@ export class PlaySession {
       g.on('buildPhase', () => say(`Next: ${threatWords(threatProfile(g))}`));
     }
     g.on('waveStart', ({ wave, boss }) => {
+      fx.clearScorch(); this.renderer.fx3?.clearScorch?.();   // DEC-280: last wave's scorch marks go
       if (g.mode === 'endurance') {
         // No waves here, just a stream that hardens every few seconds: say so only for a boss or a foe never seen before.
         if (boss) { this.banner(boss.name, `Threat ${wave} · Boss`, 'boss', 2400); audio.play('boss'); fx.shake(0.15, 0.6); }
