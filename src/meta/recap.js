@@ -108,9 +108,10 @@ export function mapNotes(id) {
   const shared = [...seen.values()].filter((c) => c > 1).length;
   const bits = [plural(roads, 'road'), plural(plots, 'plot')];
   if (hills) bits.push(plural(hills, 'hill'));
-  const tip = roads === 1 ? 'One road: stack towers on the bends.' : shared >= 3 ? `The roads share ${shared} tiles: that stretch is the kill zone.` : 'The roads stay apart: split your towers between them.';
+  // a December field names its own chokepoint on the card (`choke`), so the generic tip would only repeat or contradict it
+  const tip = def.choke ? '' : roads === 1 ? 'One road: stack towers on the bends.' : shared >= 3 ? `The roads share ${shared} tiles: that stretch is the kill zone.` : 'The roads stay apart: split your towers between them.';
   const extra = def.mud?.length ? ' Mud slows walkers.' : '';
-  return (noteMemo[id] = `${bits.join(' · ')}. ${tip}${extra}`);
+  return (noteMemo[id] = `${bits.join(' · ')}.${tip ? ' ' + tip : ''}${extra}`);
 }
 
 // The next few Ascension levels with their exact cost to you and what unlocks them.

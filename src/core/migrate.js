@@ -6,7 +6,7 @@
 // let tests/dec-migrate.test.mjs load it. Steps take a private copy and must be pure: no storage, no clock, no randomness.
 import { DEFAULT_COSMETICS } from '../meta/achievements.js';
 
-export const PROFILE_VERSION = 3;
+export const PROFILE_VERSION = 4;
 export const RUN_VERSION = 1;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -41,7 +41,17 @@ function profile2to3(p) {
   return p;
 }
 
-export const PROFILE_STEPS = { 1: profile1to2, 2: profile2to3 };
+// Profile v3 → v4 (v1.70.3, DEC-227/228): `forged`, the share codes of the fields this player forged (newest first, at most
+// FORGED_MAX), each with its best wave. Every v3 save had none. A stray value is replaced; malformed entries are dropped.
+// One isolated step: a batch merged later renumbers it without touching the others.
+function profile3to4(p) {
+  const list = Array.isArray(p.forged) ? p.forged : [];
+  p.forged = list.filter((e) => isObj(e) && typeof e.code === 'string' && /^[0-9A-Z]{8}$/.test(e.code)).slice(0, 12)
+    .map((e) => ({ code: e.code, best: Math.max(0, e.best | 0), at: Math.max(0, Number(e.at) || 0) }));
+  return p;
+}
+
+export const PROFILE_STEPS = { 1: profile1to2, 2: profile2to3, 3: profile3to4 };
 export const RUN_STEPS = {};
 
 // The version a saved object says it is. Saves from before versioning (no `v`, or nonsense) count as version 1.

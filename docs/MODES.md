@@ -47,6 +47,7 @@ that no longer exists. Add the row in the same commit as the mode.
 | `dominion` | Realm only | `dom-<campaign>-<province>-<turn>-<kind>` | `validateRun`: at most 12 waves past the start |
 | `warrior` | Realm only | `randomSeed()` | `validateRun` local branch |
 | `seasiege` | Realm only | `randomSeed()` | `validateRun` local branch |
+| `forge` | Realm only (forged fields are unranked) | the field's 8-character share code (`src/game/mapgen.js`): the code is both the map and the run seed | `validateRun` local branch; `POST runs` also refuses map `forge` in any other mode and mode `forge` on any other map (`generatedRunReason`) |
 | `assault` | Realm only | `randomSeed()` | `validateAssaultRun`: strongholds, pace and kill ceilings |
 | `raid` | `raid` (today's camp score) | `raid-YYYY-MM-DD`, `raidSetup()` | `validateAssaultRun`; score ≤ `RAID_MAX` |
 | `conquest` | Realm only | `conquest-<province>-<randomSeed()>` | `validateAssaultRun` |

@@ -103,7 +103,18 @@ export function defaultProfile() {
     stats: blankStats(), best: { wave: {}, score: {} }, ascUnlocked: {}, maxAscCleared: 0, history: [], specsSeen: [],
     daily: {}, tutorialDone: false, online: null, reinforcements: [], social: {}, lastSeason: null,
     prestige: emptyPrestige(), medals: {}, supply: 0, works: {},
+    forged: [],   // v1.70.3: the player's forged fields, newest first (see rememberForge)
   };
+}
+
+// The Forge (v1.70.3): remember a code the player opened or played, newest first, with its best wave. At most FORGED_MAX.
+export const FORGED_MAX = 12;
+export function rememberForge(p, code, wave = 0, now = Date.now()) {
+  if (typeof code !== 'string' || !/^[0-9A-Z]{8}$/.test(code)) return p.forged || [];
+  const list = Array.isArray(p.forged) ? p.forged : [];
+  const prev = list.find((e) => e && e.code === code);
+  p.forged = [{ code, best: Math.max(prev?.best || 0, wave | 0), at: now }, ...list.filter((e) => e && e.code !== code)].slice(0, FORGED_MAX);
+  return p.forged;
 }
 
 // Reads the saved profile, walks it up to the current version (src/core/migrate.js), fills in anything newer than the
@@ -402,6 +413,12 @@ export function recordRun(p, run, { clanBonus = 0, now = new Date() } = {}) {
     } else if (run.mode === 'dominion') {
       const R = (p.local ||= {}).dominion ||= { runs: 0, best: 0, battles: 0, won: 0, campaigns: 0, wins: 0 };
       R.battles = (R.battles || 0) + 1; if (run.victory) R.won = (R.won || 0) + 1;
+    } else if (run.mode === 'forge') {
+      // A forged field keeps its best wave in the Forge's list, never in the classic records (it is unranked).
+      const code = String(run.seed || '');
+      const prev = (p.forged || []).find((e) => e.code === code)?.best || 0;
+      rememberForge(p, code, rank, now.getTime());
+      if (prev > 0 && rank > prev) records.push('forge');
     } else if (run.mode === 'hero' && heroBefore < rank && heroBefore > 0) records.push('hero');
     else if (run.mode === 'trials') {
       const T = p.trials || (p.trials = {}), prev = T[run.trial] || 0;

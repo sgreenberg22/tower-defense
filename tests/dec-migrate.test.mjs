@@ -12,7 +12,7 @@ import { DEFAULT_COSMETICS } from '../src/meta/achievements.js';
 import { Game } from '../src/game/engine.js';
 
 const fixture = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url), 'utf8'));
-const PROFILES = ['profile-1.60', 'profile-1.66', 'profile-1.69.2', 'profile-1.70.0'];
+const PROFILES = ['profile-1.60', 'profile-1.66', 'profile-1.69.2', 'profile-1.70.0', 'profile-1.70.1'];
 const RUNS = ['run-1.60', 'run-1.66', 'run-1.69.2'];
 
 function withStore(fn) {
@@ -32,7 +32,7 @@ test('migrate: steps run in order from the save\'s own version, never touch the 
   assert.equal(migrate({ v: 4 }, 3, steps).future, true, 'a newer save is reported, not changed');
   assert.throws(() => migrate({ v: 1 }, 3, { 1: (o) => o }), /no migration step from v2/);
   assert.equal(versionOf({}), 1); assert.equal(versionOf({ v: 'x' }), 1); assert.equal(versionOf({ v: 0 }), 1); assert.equal(versionOf({ v: 2 }), 2);
-  assert.equal(PROFILE_VERSION, 3); assert.ok(PROFILE_STEPS[1], 'profile has a v1→v2 step'); assert.ok(PROFILE_STEPS[2], 'and a v2→v3 step (v1.70.1 key bindings)');
+  assert.equal(PROFILE_VERSION, 4); assert.ok(PROFILE_STEPS[1], 'profile has a v1→v2 step'); assert.ok(PROFILE_STEPS[2], 'and a v2→v3 step (v1.70.1 key bindings)'); assert.ok(PROFILE_STEPS[3], 'and a v3→v4 step (v1.70.3 forged codes)');
 });
 
 test('migrate: profile v1→v2 folds the old load-time patches (War Banner → Artillery, default cosmetics)', () => {

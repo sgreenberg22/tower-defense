@@ -1,9 +1,12 @@
 // Headless balance simulator: a simple bot plays full runs.
 // Usage: node tools/sim.mjs [runs=6] [map=meadow] [--hero] [--keep=N] [--verbose] [--json]
 // --json (v1.70, DEC-023) prints one machine-readable line instead of the text summary (tools/simrecord.mjs reads it).
+// --forge (v1.70.3, DEC-233): each run plays its own forged field (map 'forge', seed = the share code of run i), so
+//   `node tools/sim.mjs 50 --forge --hero` is a 50-seed sweep of the generator. --codes prints each code with its wave.
 import { Game } from '../src/game/engine.js';
 import { TOWERS, TOWER_ORDER, GAME, VERSION } from '../src/data/balance.js';
 import { isBuildable } from '../src/game/maps.js';
+import { shortCode } from '../src/core/rng.js';
 
 const args = typeof process !== 'undefined' ? process.argv.slice(2) : [];
 const runs = Number(args.find((a) => /^\d+$/.test(a)) || 6);
@@ -16,6 +19,10 @@ const keepArg = args.find((a) => a.startsWith('--keep='));
 const keep = keepArg ? Number(keepArg.split('=')[1]) : 0; // 0 = fresh player, 1 = mid, 2 = maxed meta
 const startWave = Number((args.find((a) => a.startsWith('--start=')) || '--start=1').split('=')[1]);
 const maxWave = Number((args.find((a) => a.startsWith('--max=')) || '--max=200').split('=')[1]);
+const forge = args.includes('--forge');
+const showCodes = args.includes('--codes');
+// The share code of forge sweep run i: fixed, so a sweep is the same 50 fields every time.
+export const sweepCode = (i) => shortCode(Math.imul(i + 1, 2654435761) >>> 0);
 
 export function bonusFor(level) {
   if (level === 0) return { unlockedTowers: new Set(['archer', 'cannon', 'mage', 'flak']), unlockedTroops: new Set(['footman', 'bowman']) };
@@ -138,17 +145,19 @@ if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv
   const waves = [];
   const t0 = Date.now();
   for (let i = 0; i < runs; i++) {
-    const g = simulate({ seed: 'sim' + i, mapId: map, hero, keepLevel: keep, maxWave, startWave, troops });
+    const g = forge ? simulate({ seed: sweepCode(i), mapId: 'forge', hero, keepLevel: keep, maxWave, startWave, troops, extra: { mode: 'forge' } })
+      : simulate({ seed: 'sim' + i, mapId: map, hero, keepLevel: keep, maxWave, startWave, troops });
     waves.push(g.wave);
+    if (showCodes && !json) console.log(`${forge ? sweepCode(i) : 'sim' + i} ${g.wave}`);
     if (verbose) {
       const s = g.summary();
       console.log(`run ${i}: wave ${g.wave} score ${g.score} kills ${s.kills} hero ${s.heroKills} troops ${s.troopKills}/${g.garrison.units.length} lost ${s.troopsLost} towers ${g.towers.length} gold ${g.gold} time ${(s.duration / 60).toFixed(1)}m`);
       console.log('  dmg share', Object.entries(s.dmgByTower).map(([k, v]) => `${k}:${Math.round((100 * v) / s.dmgTotal)}%`).join(' '), 'hero:' + Math.round((100 * s.heroDmg) / s.dmgTotal) + '%');
     }
   }
-  const r = simResult({ map, hero, troops, keep, start: startWave, waves, seconds: (Date.now() - t0) / 1000 });
+  const r = simResult({ map: forge ? 'forge' : map, hero, troops, keep, start: startWave, waves, seconds: (Date.now() - t0) / 1000 });
   if (json) console.log(JSON.stringify(r));
-  else console.log(`map=${map} hero=${hero} troops=${troops} keep=${keep} start=${startWave} runs=${runs} waves reached: ${r.waves.join(', ')} | avg ${r.avg.toFixed(1)} | ${r.seconds.toFixed(1)}s`);
+  else console.log(`map=${r.map} hero=${hero} troops=${troops} keep=${keep} start=${startWave} runs=${runs} waves reached: ${r.waves.join(', ')} | avg ${r.avg.toFixed(1)} | ${r.seconds.toFixed(1)}s`);
 }
 
 // The result of a batch of runs as plain data (the --json line).

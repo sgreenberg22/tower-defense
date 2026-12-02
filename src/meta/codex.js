@@ -162,6 +162,7 @@ export function landEntry(id) {
   if (m.slick?.length) facts.push(['Slick road', `${m.slick.length} tiles: foes ×${SLICK_FAST} speed`]);
   if (m.mud?.length) facts.push(['Mud', `${m.mud.length} tiles: walkers ×${MUD_SLOW} speed`]);
   if (m.unlock) facts.push(['Unlock', m.unlock.label]);
+  if (m.choke) facts.push(['Hold', m.choke]);
   if (m.lanes) facts.push(['Sea lanes', `${m.lanes.length}: played in Sea Siege`]);
   return { id, kind: 'land', name: m.name, blurb: m.desc, facts, search: [m.name, m.desc].join(' ').toLowerCase() };
 }
@@ -224,7 +225,7 @@ export function codexEntries(tab) {
     case 'boons': return [...BOONS].sort((a, b) => ({ epic: 0, rare: 1, common: 2 })[a.rarity] - ({ epic: 0, rare: 1, common: 2 })[b.rarity]).map(boonEntry);
     case 'threats': return Object.keys(THREATS).map(threatEntry);
     case 'warlords': return [...WARLORDS.map(warlordEntry), ...ENCOUNTER_IDS.map(encounterEntry)];
-    case 'lands': return [...MAP_ORDER, ...SEA_MAPS].map(landEntry);
+    case 'lands': return [...MAP_ORDER, ...SEA_MAPS, 'forge'].map(landEntry);
     case 'rules': return ruleEntries().map((r) => ({ ...r, kind: 'rule', facts: [], search: (r.name + ' ' + r.blurb).toLowerCase() })).concat(Object.keys(MODIFIERS).map(modifierEntry));
     default: return [];
   }

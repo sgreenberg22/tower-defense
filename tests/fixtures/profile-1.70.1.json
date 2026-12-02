@@ -1,0 +1,226 @@
+{
+  "v": 3,
+  "name": "Fixture Finch",
+  "created": 1764000000000,
+  "renown": 95,
+  "keep": {},
+  "weapon": "longbow",
+  "loadout": null,
+  "achievements": {
+    "first_blood": 1796160014663,
+    "kills100": 1796160014663
+  },
+  "owned": [
+    "castle:stone",
+    "trail:none",
+    "kill:poof",
+    "skin:classic",
+    "hero:classic"
+  ],
+  "equip": {
+    "castle": "stone",
+    "trail": "none",
+    "kill": "poof",
+    "skin": "classic",
+    "hero": "classic"
+  },
+  "titles": [],
+  "title": null,
+  "settings": {
+    "master": 0.8,
+    "sfx": 0.55,
+    "music": 0.35,
+    "muted": true,
+    "quality": "med",
+    "dmgNumbers": "hero",
+    "uiScale": 1,
+    "theme": "auto",
+    "view3d": 2,
+    "stickyBuild": true,
+    "haptics": true,
+    "domWarn": true,
+    "autoWave": true,
+    "autoRepair": false,
+    "rememberSpeed": false,
+    "speed": 1,
+    "heroAutoLook": true,
+    "cmdPrio": "tough",
+    "warAssist": true,
+    "keys": {
+      "pause": [
+        "o"
+      ],
+      "speed": [
+        "g"
+      ]
+    },
+    "reducedMotion": false,
+    "colorblind": false,
+    "bigControls": true,
+    "shake": true
+  },
+  "stats": {
+    "runs": 1,
+    "kills": 100,
+    "heroKills": 0,
+    "shots": 0,
+    "hits": 0,
+    "headshots": 0,
+    "bossKills": 0,
+    "towersBuilt": 5,
+    "wavesCleared": 7,
+    "goldEarned": 731,
+    "playTime": 148,
+    "maxCombo": 0,
+    "maxFlawlessStreak": 7,
+    "killsByType": {
+      "grunt": 52,
+      "runner": 23,
+      "shield": 18,
+      "archer": 7
+    },
+    "dmgByTower": {
+      "archer": 3313.9993300000024,
+      "cannon": 292.35656777831724,
+      "mage": 934.6941936000001
+    },
+    "builtByTower": {
+      "archer": 2,
+      "cannon": 1,
+      "flak": 1,
+      "mage": 1
+    },
+    "heroDmg": 0,
+    "renownEarned": 80,
+    "maxMastery": 0,
+    "troopKills": 29,
+    "troopsTrained": 7,
+    "troopsLost": 0,
+    "maxTroopRank": 1,
+    "troopDmg": 3297,
+    "champions": 0,
+    "encounters": 0,
+    "abilities": 0,
+    "ordersDone": 0,
+    "seasonXp": 280,
+    "seasonTiers": 1,
+    "seasonBest": 1
+  },
+  "best": {
+    "wave": {
+      "meadow": 8,
+      "hamlet": 21
+    },
+    "score": {
+      "meadow": 2544
+    }
+  },
+  "ascUnlocked": {},
+  "maxAscCleared": 0,
+  "history": [
+    {
+      "d": 1796160014662,
+      "map": "meadow",
+      "wave": 8,
+      "start": 1,
+      "score": 2544,
+      "mods": [],
+      "asc": 0,
+      "mode": "normal",
+      "kills": 100,
+      "vg": 0
+    }
+  ],
+  "specsSeen": [],
+  "daily": {},
+  "tutorialDone": false,
+  "online": null,
+  "reinforcements": [],
+  "social": {},
+  "lastSeason": null,
+  "prestige": {
+    "level": 0,
+    "base": 0,
+    "legacy": {},
+    "history": []
+  },
+  "medals": {
+    "foe:grunt": 1
+  },
+  "supply": 0,
+  "works": {},
+  "nameSet": true,
+  "renownDay": "2026-11-30",
+  "milestones": {
+    "5": 1796160014662
+  },
+  "quests": {
+    "day": "2026-11-30",
+    "list": [
+      {
+        "id": "gold",
+        "text": "Earn {n} gold in a run",
+        "goal": 3000,
+        "prog": 731,
+        "done": false,
+        "reward": 15
+      },
+      {
+        "id": "norepair",
+        "text": "Clear {n} waves without repairing",
+        "goal": 14,
+        "prog": 7,
+        "done": false,
+        "reward": 20
+      },
+      {
+        "id": "waves",
+        "text": "Clear {n} waves",
+        "goal": 8,
+        "prog": 7,
+        "done": false,
+        "reward": 15
+      },
+      {
+        "id": "vg",
+        "text": "Clear {n} waves in an Adaptive-level run",
+        "goal": 10,
+        "prog": 0,
+        "done": false,
+        "reward": 30
+      }
+    ],
+    "week": {
+      "key": "w:2026-W49",
+      "id": "wk",
+      "text": "Defeat {n} enemies this week",
+      "goal": 1500,
+      "prog": 100,
+      "done": false,
+      "reward": 120
+    },
+    "over": {
+      "day": "2026-11-30",
+      "tier": 0,
+      "cur": null,
+      "cleared": 0
+    }
+  },
+  "events": {
+    "harvest-2026": {
+      "waves": 7,
+      "claimed": 0
+    }
+  },
+  "rankIndex": 0,
+  "season": {
+    "key": "m:2026-11",
+    "xp": 280,
+    "claimed": 0,
+    "laurelsPaid": 0,
+    "daily": "2026-11-30",
+    "past": [],
+    "laurels": 0,
+    "done": 0
+  }
+}

@@ -80,6 +80,8 @@ tools/sim.mjs                 headless balance bot (--json); tools/simrecord.mjs
 src/core/migrate.js           save versions and migration steps (v1.70)
 src/ui/keys.js, cursor.js      the keymap (rebindable) and the keyboard/gamepad plot cursor (v1.70.1)
 src/ui/input.js               gamepads, read from the run loop (v1.70.1); rebind screen in src/ui/rebind.js
+src/game/mapgen.js            the Forge: seeded fields from 8-character share codes, and their checks (v1.70.3)
+src/ui/forge.js               the Forge screen (v1.70.3)
 docs/MODES.md                 every mode: board, seed rule, validation
 tests/                        unit + balance tests, API smoke test
 docs/DESIGN.md                design doc: systems, formulas, tables, schema, API, risks
@@ -1347,3 +1349,17 @@ Keyboard-only play, your own keys, and gamepads. Touch is unchanged.
 - **Saves**: profile v2→v3 adds `settings.keys` (empty = the defaults); fixture `tests/fixtures/profile-1.70.0.json`.
 - **Balance**: unchanged (no numbers moved; the engine is untouched).
 - Tests: `tests/dec-input.test.mjs` (keymap, rebinding, the cursor, a keyboard-only run and a controller-only run that clear waves headless, rumble, dialogs), plus the v3 step in `tests/dec-migrate.test.mjs`.
+
+## Levels and the Forge — v1.70.3
+
+Ten hand-made fields and a seeded field generator with share codes. Nothing changes on the old maps or for any seeded or ranked run.
+
+- **Ten December fields** (`DEC_MAPS` in `src/game/maps.js`, in `MAP_ORDER` by unlock wave 8–48; in no Daily, weekly, Gauntlet or Warfront pool). Each is built round its own chokepoint and says where to hold (`choke`, shown on the card and in the Codex): Switchback Pass (triple hairpin, a hill inside the bends), Hourglass (two roads through a one-tile neck, then a fork that rejoins), The Crucible (a U-turn round a furnace island), Cloudbridge (two roads meet at a long bridge over the void), Drowned Plaza (two streets cross; flooded stretches are mud), Gearworks (two slick conveyors merge three tiles from the keep), Shepherd's Ring (the keep inside a ring road walked in opposite directions), Coral Stairs (a causeway with water on both sides of each flight), Windspire (spawn on a central spire, a spiral out to the keep) and Floating Steps (two bridges in series). Rules are the classic ones: void, slag and sea are water tiles, conveyors are `slick`, flooded streets are `mud`.
+- **Looks**: a map's `look` repaints the first land (waves 1–25) the way a Realm theme does, and `decor` picks its scenery (`src/game/scenery.js`: sky islands over the void, slag pools and conveyor belts, sunken columns and the sea, coral, alpine pines, cacti and oases, sheep and hedgerows). All of it is painted once into the background cache, so a field costs nothing per frame.
+- **Chokepoints** (`chokepoints(map)` in `src/game/maps.js`): road tiles every route walks, clustered by kind (`merge`, `split`, `cross`, `neck`, `fold`), with the number of plots that reach each. Tests and the generator use it.
+- **The Forge** (`src/game/mapgen.js`, `src/ui/forge.js`): a code from `shortCode` is a 32-bit number; `Rng(n).fork('map:k')` drafts a layout in one of five styles (serpent, switchbacks, merge, fork, bridge), dresses it with hills, rocks, ponds and sometimes mud or slick road, and `forgeCheck` tests it (keep reachable, no road touching itself or running beside another, road length 26–52 tiles (20+ with two roads), flyers at least 10 tiles out, 12–18 plots, at least 4 hills and a chokepoint, difficulty score at most 3.9). The first draft that passes is the field, so a code always gives the same one; typed codes forgive case, spaces, I/L and O. The preview rings the best chokepoint and shows a 1–5 star score (Gentle to Brutal, cut at the quintiles of 1,000 codes). `?map=CODE` opens the Forge on a field, offline too; challenge links carry the code. The player's forged codes live in `profile.forged` (newest first, at most 12, with the best wave).
+- **Unranked**: forged runs use mode `forge` (local, its own save slot, Realm only). `POST runs` refuses map `forge` in any other mode and mode `forge` on any other map (`generatedRunReason`), before any board is touched.
+- **Saves**: profile v3→v4 adds `forged` (empty for every older save, junk dropped); fixture `tests/fixtures/profile-1.70.1.json`.
+- **Balance** (`docs/sim/RESULTS.md`, DEC-222 and DEC-233): median wave at keep 0 / keep 2: Meadow 48 / 58.5; Switchback Pass 49.5 / 61, Hourglass 49.5 / 58.5, The Crucible 49 / 62.5, Cloudbridge 48.5 / 59, Drowned Plaza 48 / 60, Gearworks 48 / 60, Shepherd's Ring 48 / 52, Coral Stairs 50 / 62, Windspire 51.5 / 56.5, Floating Steps 48 / 62.5: all within 20% of Meadow. 50 forged fields: average wave 45.6 (Meadow over the same 50 run seeds: 45.3); the layout explains little of the spread, the wave seed most of it. The old maps and every seeded run are byte-identical to 1.70.1 (a test checks map, wave and Daily-run digests).
+- Tests: `tests/dec-maps.test.mjs` (the ten fields in both orientations, chokepoints, no reskins, unchanged seeds, the v4 save step) and `tests/dec-mapgen.test.mjs` (1,000 codes, code round trips, no Math.random, the difficulty score, the server refusing forged maps on ranked paths).
+

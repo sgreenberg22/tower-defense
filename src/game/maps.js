@@ -1,6 +1,7 @@
 // Map definitions + seeded procedural generator. Landscape grid is 16×10; portrait play transposes it.
 import { Rng, seedFor } from '../core/rng.js';
 import { PLOTS } from '../data/balance.js';
+import { forgeDef, forgeCode } from './mapgen.js';
 
 export const T = { GRASS: 0, PATH: 1, ROCK: 2, WATER: 3, HIGH: 4, CASTLE: 5, TREE: 6 };
 export const COLS = 16, ROWS = 10;
@@ -238,8 +239,142 @@ Object.assign(MAPS, {
     water: [],
   },
 });
+// Every tile of the field except `land` (and the roads, which buildMap never floods).
+function reef(land) { const keep = new Set(land.map(([x, y]) => y * 16 + x)), out = []; for (let y = 0; y < 10; y++) for (let x = 0; x < 16; x++) if (!keep.has(y * 16 + x)) out.push([x, y]); return out; }
+// ---- v1.70.3 · December fields (B08). Each one is built around a different chokepoint, named in `choke` (the description's
+// last line says where to hold). `look` repaints the first land (waves 1–25) the way a Realm theme does, and `decor` picks the
+// scenery painted in place of trees, ponds and props (src/game/scenery.js): sky islands float over an open void (the pond
+// tiles), foundry slag glows where the ponds would be, and the sunken city stands in the sea. Rules are the classic ones:
+// void and slag are unbuildable like water, conveyors are slick road, flooded streets are mud. The waves are the classic
+// biome cycle, so none of these fields changes a seeded run on any other map.
+Object.assign(MAPS, {
+  switchback: {
+    name: 'Switchback Pass', desc: 'A mountain road drops into the valley in three tight hairpins. One hill stands inside the bends.', unlock: { wave: 8, label: 'Reach wave 8 on any map' },
+    choke: 'Hold the hill inside the hairpins: from there one tower sees all three bends.',
+    paths: [[[0, 2], [9, 2], [9, 4], [5, 4], [5, 6], [9, 6], [9, 8], [15, 8]]],
+    high: [[7, 5], [7, 3], [11, 5], [3, 4], [12, 7], [2, 1]],
+    rocks: [[13, 0], [14, 0], [15, 0], [15, 1], [14, 1], [0, 9], [1, 9], [0, 8], [12, 2], [11, 0]],
+    water: [[15, 4], [14, 4], [14, 5], [13, 5], [15, 3]],
+    look: { grass: '#7fb069', grass2: '#6fa05c', path: '#cdbb9a', path2: '#bba985', accent: '#4f7f4a' }, decor: 'alpine',
+  },
+  hourglass: {
+    name: 'Hourglass', desc: 'Two roads cross the sands, squeeze through one narrow neck between the rocks, then fork round a dune and meet again at the gate.', unlock: { wave: 12, label: 'Reach wave 12 on any map' },
+    choke: 'Hold the neck at mid-field: every foe walks it, one tile wide.',
+    paths: [
+      [[0, 1], [5, 1], [5, 4], [9, 4], [9, 1], [13, 1], [13, 4], [15, 4]],
+      [[0, 8], [5, 8], [5, 4], [9, 4], [9, 7], [13, 7], [13, 4], [15, 4]],
+    ],
+    high: [[7, 3], [7, 5], [11, 4], [3, 3], [3, 6], [11, 2], [11, 6], [15, 6]],
+    rocks: [[6, 2], [8, 2], [6, 6], [8, 6], [7, 1], [7, 7], [0, 4], [15, 0], [15, 9]],
+    water: [[1, 4], [2, 4], [1, 5], [2, 5]],
+    look: { grass: '#e6c98a', grass2: '#dcbc78', path: '#c79b62', path2: '#b98d54', accent: '#b07a3a' }, decor: 'desert',
+  },
+  crucible: {
+    name: 'The Crucible', desc: 'A foundry road runs round a furnace island and doubles back beneath it. Slag pools glow where nothing can be built.', unlock: { wave: 16, label: 'Reach wave 16 on any map' },
+    choke: 'Hold the furnace island: its plots cover both legs of the U-turn.',
+    paths: [[[0, 3], [12, 3], [12, 6], [4, 6], [4, 8], [15, 8]]],
+    high: [[5, 4], [10, 5], [2, 7], [14, 5], [9, 1], [7, 7]],
+    rocks: [[0, 0], [15, 0], [0, 9], [14, 2]],
+    water: [[7, 4], [8, 4], [7, 5], [8, 5], [1, 5], [2, 5], [1, 6], [13, 0], [14, 0], [15, 1]],
+    slick: [[13, 8], [12, 8]],
+    look: { grass: '#7a6a5e', grass2: '#6d5e53', path: '#a58e74', path2: '#957f66', accent: '#d9652b' }, decor: 'foundry',
+  },
+  cloudbridge: {
+    name: 'Cloudbridge', desc: 'Two islands float apart above the clouds, joined by one long sky bridge. Walkers must cross it; flyers simply cut across the void.', unlock: { wave: 22, label: 'Reach wave 22 on any map' },
+    choke: 'Hold the bridge: both roads meet at its west end and it is the only way over.',
+    paths: [
+      [[0, 1], [4, 1], [4, 3], [1, 3], [1, 5], [12, 5], [12, 8], [14, 8], [14, 2], [15, 2]],
+      [[0, 9], [2, 9], [2, 7], [4, 7], [4, 5], [12, 5], [12, 8], [14, 8], [14, 2], [15, 2]],
+    ],
+    high: [[7, 3], [8, 7], [3, 4], [13, 4], [13, 7], [11, 3], [3, 8]],
+    rocks: [[0, 0], [15, 9]],
+    water: [[5, 0], [6, 0], [7, 0], [8, 0], [9, 0], [10, 0], [5, 1], [6, 1], [7, 1], [8, 1], [9, 1], [10, 1], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2],
+      [5, 3], [6, 3], [8, 3], [9, 3], [10, 3], [5, 4], [6, 4], [7, 4], [8, 4], [9, 4], [10, 4], [5, 6], [6, 6], [7, 6], [8, 6], [9, 6], [10, 6],
+      [5, 7], [6, 7], [7, 7], [9, 7], [10, 7], [5, 8], [6, 8], [7, 8], [8, 8], [9, 8], [10, 8], [5, 9], [6, 9], [7, 9], [8, 9], [9, 9], [10, 9], [11, 0], [4, 9]],
+    look: { grass: '#a7cf8a', grass2: '#97c17a', path: '#e8d6b0', path2: '#d9c59c', accent: '#f0a6b8' }, decor: 'sky',
+  },
+  drowned: {
+    name: 'Drowned Plaza', desc: 'Two streets of a sunken city cross in the old plaza. The low streets are flooded and slow, the high ones dry and quick.', unlock: { wave: 26, label: 'Reach wave 26 on any map' },
+    choke: 'Hold the plaza where the two streets cross: its four corner plots watch both.',
+    paths: [
+      [[0, 2], [8, 2], [8, 8], [13, 8], [13, 5], [15, 5]],
+      [[0, 9], [2, 9], [2, 6], [11, 6], [11, 5], [15, 5]],
+    ],
+    mud: [[3, 6], [4, 6], [5, 6], [9, 8], [10, 8], [11, 8], [2, 7], [2, 8]],
+    high: [[7, 5], [9, 5], [7, 7], [9, 7], [4, 3], [12, 3], [14, 7]],
+    rocks: [[15, 0], [0, 5]],
+    water: [[0, 0], [1, 0], [0, 1], [4, 8], [5, 8], [4, 9], [5, 9], [6, 9], [14, 0], [13, 0], [15, 9], [15, 8], [11, 2], [12, 2], [12, 1]],
+    look: { grass: '#7fa596', grass2: '#709787', path: '#b9b3a2', path2: '#a8a291', accent: '#3f8f8a' }, decor: 'sunken',
+  },
+  gearworks: {
+    name: 'Gearworks', desc: 'Two iron conveyors carry the horde in fast, then merge at a single gate just before the keep.', unlock: { wave: 32, label: 'Reach wave 32 on any map' },
+    choke: 'Hold the gate: the conveyors merge there, three tiles from the keep, and nowhere sooner.',
+    paths: [
+      [[0, 1], [8, 1], [8, 3], [11, 3], [11, 5], [15, 5]],
+      [[0, 8], [3, 8], [3, 6], [11, 6], [11, 5], [15, 5]],
+    ],
+    slick: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 6], [6, 6], [7, 6], [8, 6]],
+    high: [[6, 3], [9, 5], [13, 4], [13, 6], [5, 4], [1, 6], [10, 1], [6, 8]],
+    rocks: [[15, 0], [0, 4], [15, 9], [12, 9]],
+    water: [[1, 3], [2, 3], [13, 1], [14, 1], [9, 8], [10, 8]],
+    look: { grass: '#8a8f96', grass2: '#7c8188', path: '#b0a48e', path2: '#a1957f', accent: '#e0a030' }, decor: 'foundry',
+  },
+  ring: {
+    name: "Shepherd's Ring", desc: 'The keep stands on a green island inside a ring road. Two flocks of raiders enter from opposite sides and walk the ring in opposite directions.', unlock: { wave: 34, label: 'Reach wave 34 on any map' },
+    choke: 'Hold the island inside the ring: inner plots see two sides of it, and both roads meet at the gate below the keep.',
+    paths: [
+      [[0, 5], [3, 5], [3, 1], [12, 1], [12, 8], [8, 8], [8, 5]],
+      [[15, 4], [12, 4], [12, 1], [3, 1], [3, 8], [8, 8], [8, 5]],
+    ],
+    high: [[5, 3], [10, 3], [5, 6], [10, 6], [1, 3], [14, 6], [7, 0]],
+    rocks: [[0, 0], [15, 9], [0, 9]],
+    water: [[14, 0], [15, 0], [15, 1], [1, 8], [0, 8]],
+    look: { grass: '#93cf5f', grass2: '#84c052', path: '#e6cf98', path2: '#d6bd84', accent: '#6aa84f' }, decor: 'pasture',
+  },
+  windspire: {
+    name: 'Windspire', desc: 'The horde drops out of the storm onto a spire in the middle of the field and spirals out to the keep. Walkers take the long way round; flyers dive straight at it.', unlock: { wave: 42, label: 'Reach wave 42 on any map' },
+    choke: 'Hold the eye of the spiral: the plots between the loops see three turns of the road.',
+    paths: [[[8, 3], [6, 3], [6, 6], [10, 6], [10, 1], [4, 1], [4, 8], [12, 8], [12, 4], [15, 4]]],
+    high: [[7, 5], [9, 4], [5, 2], [11, 7], [11, 2], [5, 7], [2, 4], [14, 6]],
+    rocks: [[8, 4]],
+    water: [[0, 0], [1, 0], [0, 1], [15, 9], [14, 9], [15, 8], [0, 9], [0, 8], [15, 0], [14, 0], [2, 9]],
+    look: { grass: '#9bb7c9', grass2: '#8eaabd', path: '#d9d2c2', path2: '#c9c1b0', accent: '#5a7fa8' }, decor: 'sky',
+  },
+  coral: {
+    name: 'Coral Stairs', desc: 'A drowned causeway steps down across the reef in five flights. Each flight crosses open water; each landing is a dry plot.', unlock: { wave: 36, label: 'Reach wave 36 on any map' },
+    choke: 'Hold the flights: the causeway crosses the reef with water on both sides, and the landings either side cover each one.',
+    paths: [[[0, 0], [3, 0], [3, 2], [6, 2], [6, 4], [9, 4], [9, 6], [12, 6], [12, 8], [15, 8]]],
+    mud: [[3, 1], [6, 3], [9, 5], [12, 7]],
+    // landings above and below each flight, and sandbanks off the outer corners of the steps
+    high: [[4, 1], [7, 3], [10, 5], [13, 7], [4, 3], [7, 5], [10, 7], [7, 1], [10, 3], [13, 5], [2, 3], [5, 5], [8, 7], [11, 9]],
+    rocks: [[15, 0]],
+    // the reef: water everywhere but the causeway, its landings, the camp's beach and the keep's shore
+    water: reef([[0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [0, 3], [4, 1], [4, 3], [7, 3], [7, 5], [10, 5], [10, 7], [13, 7], [13, 9], [14, 9], [15, 9], [14, 7], [15, 7], [15, 6],
+      [7, 1], [10, 3], [13, 5], [2, 3], [5, 5], [8, 7], [11, 9], [7, 0], [11, 3], [14, 5], [1, 4], [4, 6]]),
+    look: { grass: '#d9c79a', grass2: '#cdb98a', path: '#b7ab93', path2: '#a69a82', accent: '#e07a6a' }, decor: 'reef',
+  },
+  steps: {
+    name: 'Floating Steps', desc: 'Three small islands drift in a line, joined by two narrow bridges. Little room to build on each, but every foe crosses both bridges.', unlock: { wave: 48, label: 'Reach wave 48 on any map' },
+    choke: 'Hold both bridges: two chokepoints in a row, one on each crossing.',
+    paths: [[[0, 1], [2, 1], [2, 7], [7, 7], [7, 2], [13, 2], [13, 7], [15, 7]]],
+    high: [[3, 5], [6, 5], [8, 4], [12, 4], [1, 8], [14, 4], [9, 8], [1, 3]],
+    rocks: [[0, 9]],
+    water: [[4, 0], [5, 0], [4, 1], [5, 1], [4, 2], [5, 2], [4, 3], [5, 3], [4, 4], [5, 4], [4, 5], [5, 5], [4, 6], [5, 6], [4, 8], [5, 8], [4, 9], [5, 9],
+      [10, 0], [11, 0], [10, 1], [11, 1], [10, 3], [11, 3], [10, 4], [11, 4], [10, 5], [11, 5], [10, 6], [11, 6], [10, 7], [11, 7], [10, 8], [11, 8], [10, 9], [11, 9], [15, 0], [6, 0], [9, 9]],
+    look: { grass: '#8fcf9a', grass2: '#80c08b', path: '#e3d2a8', path2: '#d3c194', accent: '#7ab8d8' }, decor: 'sky',
+  },
+});
+// The December fields, in unlock order. They join MAP_ORDER (the battlefield picker, the Codex, Hero and the local modes),
+// but no seeded rotation: Daily, weekly, Gauntlet and Warfront pools are fixed lists in their own modules.
+export const DEC_MAPS = ['switchback', 'hourglass', 'crucible', 'cloudbridge', 'drowned', 'gearworks', 'ring', 'coral', 'windspire', 'steps'];
+// The Forge (v1.70.3): seeded fields from an 8-character share code (src/game/mapgen.js). Never in a rotation or on a board.
+MAPS.forge = {
+  name: 'The Forge', desc: 'A field forged from a share code: the same code gives the same field and the same waves on every device, even offline. Forged fields are unranked.',
+  unlock: null, procedural: true, generated: true, choke: 'Every forged field has at least one chokepoint; the forge marks it on the preview.',
+};
+export const isGeneratedMap = (id) => !!MAPS[id]?.generated;
 export const SEA_MAPS = ['harbour', 'cliffs', 'rivermouth', 'skerry'];
-export const MAP_ORDER = ['meadow', 'hamlet', 'frontier', 'wilds', 'twin', 'frostmere', 'coil', 'cross', 'bridge', 'bog', 'mirror', 'spine', 'hive', 'fork', 'ravine', 'cinder'];
+export const MAP_ORDER = ['meadow', 'hamlet', 'frontier', 'wilds', 'twin', 'frostmere', 'coil', 'cross', 'bridge', 'bog', 'mirror', 'spine', 'hive', 'fork', 'ravine', 'cinder', ...DEC_MAPS];
 export const NEW_MAPS = ['hamlet', 'frostmere', 'bridge', 'mirror', 'cinder'];   // v1.48: they join the shared rotations from NEW_MAPS_FROM
 export const MUD_SLOW = 0.6;
 export const SLICK_FAST = 1.3;   // walkers on slick road (ice, wet stone, volcanic glass) move this much faster
@@ -329,7 +464,13 @@ function scaleDef(def, s) {
 }
 
 export function buildMap(id, seed = 'x', portrait = false, scale = 1) {
-  let def = id === 'frontier' ? genFrontier(seed) : id === 'wilds' ? genWilds(seed) : MAPS[id];
+  if (id === 'forge') seed = forgeCode(seed);   // a forged field reads its code, however it was typed
+  const def = id === 'frontier' ? genFrontier(seed) : id === 'wilds' ? genWilds(seed) : id === 'forge' ? forgeDef(seed) : MAPS[id];
+  return buildMapFrom(id, def, seed, portrait, scale);
+}
+
+// Builds a field from a definition (buildMap's work; the Forge also uses it to test a layout before it is accepted).
+export function buildMapFrom(id, def, seed = 'x', portrait = false, scale = 1) {
   const sc = Math.max(1, scale | 0);
   if (sc > 1) def = scaleDef(def, sc);
   const cols = COLS * sc, rows = ROWS * sc;
@@ -384,6 +525,7 @@ export function buildMap(id, seed = 'x', portrait = false, scale = 1) {
     id, name: def.name, cols, rows, tiles, mud: (def.mud || []).length ? mud : null, slick: (def.slick || []).length ? slick : null,
     paths: def.paths.map((p) => p.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }))),
     castle: { x: last[0] + 0.5, y: last[1] + 0.5 }, hidden: !!def.hidden, scale: sc,
+    look: def.look || null, decor: def.decor || null,   // v1.70.3: the field's own palette and scenery (drawing only)
     sea: !!def.sea, seaMask, laneMask, lanes: def.lanes ? def.lanes.map((L) => ({ pts: L.pts.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })), land: L.land | 0, bombard: !!L.bombard })) : null,
   };
   if (portrait) map = transpose(map);
@@ -463,6 +605,67 @@ function finalize(map) {
   // Raised ground that did not become a plot is just grass, so every platform you see is buildable.
   for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === T.HIGH && !map.plotSet.has(i)) map.tiles[i] = T.GRASS;
   map.startPlots = open.map((p) => p.k);
+}
+
+// ---- Chokepoints (v1.70.3, DEC-220) ----
+// Where the horde can be held: road tiles that every route walks (a min-cut of one tile in the road network) and where
+// towers on nearby plots get more out of their range than on an ordinary stretch. The kinds:
+//   merge: the routes meet here (a junction, a bridgehead, a gate): one tile carries every foe
+//   split: one road forks into two (the last tile every foe shares)
+//   cross: two routes cross and part again
+//   neck:  the road runs between water, void, slag or rock on both sides (a bridge, a causeway, a pass)
+//   fold:  the road comes back past itself within tower reach (a hairpin, a U-turn, a spiral)
+// Tiles in the last stretch before the keep and next to a spawn do not count (nothing is gained there).
+// Returns clusters, best first: { kind, x, y, tiles, plots } with x, y a tile of the cluster and plots the build plots within
+// reach of it. A cluster no plot can reach is left out.
+export function chokepoints(map, { r = 3 } = {}) {
+  const tilesOf = (p) => { const out = []; for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1], dx = Math.sign(b.x - a.x), dy = Math.sign(b.y - a.y); let x = Math.floor(a.x), y = Math.floor(a.y); const x1 = Math.floor(b.x), y1 = Math.floor(b.y); out.push([x, y]); while (x !== x1 || y !== y1) { x += dx; y += dy; if (x !== x1 || y !== y1) out.push([x, y]); } } const e = p[p.length - 1]; out.push([Math.floor(e.x), Math.floor(e.y)]); return out; };
+  const lists = map.paths.map(tilesOf), n = lists.length, cols = map.cols;
+  const key = (x, y) => y * cols + x;
+  const count = new Map();
+  for (const L of lists) for (const k of new Set(L.map(([x, y]) => key(x, y)))) count.set(k, (count.get(k) || 0) + 1);
+  const all = (k) => count.get(k) === n;
+  const cx = map.castle.x - 0.5, cy = map.castle.y - 0.5;
+  const spawns = map.paths.map((p) => [Math.floor(p[0].x), Math.floor(p[0].y)]);
+  const gap = Math.ceil(2 * r) + 2;
+  const plots = map.plots || [];
+  const found = new Map();   // tile key -> kind
+  lists.forEach((L) => {
+    L.forEach(([x, y], i) => {
+      const k = key(x, y);
+      if (!all(k) || found.has(k)) return;
+      if (Math.hypot(x - cx, y - cy) <= 2.5 || spawns.some(([sx, sy]) => Math.hypot(x - sx, y - sy) < 2)) return;
+      let kind = null;
+      const prev = L[i - 1], next = L[i + 1];
+      if (n > 1) {
+        const pin = prev && !all(key(prev[0], prev[1])), nin = next && !all(key(next[0], next[1]));
+        kind = pin && nin ? 'cross' : pin ? 'merge' : nin ? 'split' : null;
+      }
+      // a neck: the road runs straight between two tiles nothing can stand on (water, the void, slag, rock)
+      if (!kind && prev && next && (prev[0] === next[0] || prev[1] === next[1])) {
+        const px = prev[0] === next[0] ? 1 : 0, py = 1 - px, blocked = (t) => t === T.WATER || t === T.ROCK;
+        if (x + px < cols && y + py < map.rows && x - px >= 0 && y - py >= 0 && blocked(map.tileAt(x + px, y + py)) && blocked(map.tileAt(x - px, y - py))) kind = 'neck';
+      }
+      if (!kind) for (let j = 0; j < L.length; j++) if (Math.abs(i - j) > gap && Math.hypot(L[j][0] - x, L[j][1] - y) <= r) { kind = 'fold'; break; }
+      if (kind) found.set(k, kind);
+    });
+  });
+  // Cluster neighbouring tiles of the same kind, and count the plots that reach each cluster.
+  const seen = new Set(), out = [];
+  for (const [k, kind] of found) {
+    if (seen.has(k)) continue;
+    const tiles = [], todo = [k]; seen.add(k);
+    while (todo.length) {
+      const t = todo.pop(); tiles.push(t);
+      const x = t % cols, y = Math.floor(t / cols);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = key(x + dx, y + dy); if (x + dx >= 0 && x + dx < cols && found.get(q) === kind && !seen.has(q)) { seen.add(q); todo.push(q); } }
+    }
+    const near = plots.filter((p) => tiles.some((t) => Math.hypot(p.x - t % cols, p.y - Math.floor(t / cols)) <= r)).length;
+    if (!near) continue;
+    const mid = tiles[Math.floor(tiles.length / 2)];
+    out.push({ kind, x: mid % cols, y: Math.floor(mid / cols), tiles: tiles.length, plots: near });
+  }
+  return out.sort((a, b) => b.plots - a.plots || b.tiles - a.tiles || a.y - b.y || a.x - b.x);
 }
 
 // Is (x,y) a place a tower could ever stand? Traps go on the road, towers on plots (open or ruined).
