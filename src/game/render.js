@@ -10,7 +10,7 @@ import { drawTroopSprite } from './troop-sprites.js';
 import { drawChampGround, drawChampShots2D } from './champion-draw.js';
 import { drawCastleBody, drawPalisade } from './castle-art.js';
 import { castleStage, towerStage, towerLook, CASTLE_LOOK, SMOKE_ALPHA } from './damage-stages.js';
-import { paintGround, paintRoads, paintCamps, paintProps, drawTreeV2, paintSea, paintLandings } from './scenery.js';
+import { paintGround, paintRoads, paintCamps, paintProps, drawTreeV2, paintSea, paintLandings, paintDecorWater, drawDecorTree, paintConveyor } from './scenery.js';
 
 export { roundRect, shade };
 
@@ -226,7 +226,7 @@ export class Renderer {
   // ---------- background ----------
   // The biome palette for this wave. A chosen theme can repaint the meadow (the first land); other lands keep their own look.
   biome(game) {
-    const bi = (game.biomeIdx ? game.biomeIdx() : biomeIndex(game.wave)), B = BIOMES[bi], G = this.theme?.ground;
+    const bi = (game.biomeIdx ? game.biomeIdx() : biomeIndex(game.wave)), B = BIOMES[bi], G = game.map?.look || this.theme?.ground;   // v1.70.5: a December field's own look comes first
     return G && bi === 0 ? { ...B, ...G } : B;
   }
 
@@ -251,9 +251,10 @@ export class Renderer {
       for (let y = 0; y < m.rows; y++) for (let x = 0; x < m.cols; x++) {
         if (!m.mud[y * m.cols + x]) continue;
         const cx = (x + 0.5) * ts, cy = (y + 0.5) * ts;
-        g.fillStyle = bi === 2 ? '#7d93a6' : bi === 3 ? '#3a2622' : '#6b5232';
+        const flood = m.decor === 'sunken' || m.decor === 'reef';   // v1.70.5: a sunken field's mud is flood water over the stones
+        g.fillStyle = flood ? '#4f9aa8' : bi === 2 ? '#7d93a6' : bi === 3 ? '#3a2622' : '#6b5232';
         g.beginPath(); g.ellipse(cx, cy, ts * 0.48, ts * 0.42, 0.3, 0, TAU); g.fill();
-        g.fillStyle = bi === 2 ? '#93abbf' : '#7d6240';
+        g.fillStyle = flood ? '#7cc4cf' : bi === 2 ? '#93abbf' : '#7d6240';
         for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(cx + (rnd() - 0.5) * ts * 0.6, cy + (rnd() - 0.5) * ts * 0.5, ts * 0.1, ts * 0.06, rnd(), 0, TAU); g.fill(); }
         g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = ts * 0.03;
         g.beginPath(); g.arc(cx + ts * 0.12, cy - ts * 0.1, ts * 0.08, Math.PI * 1.1, Math.PI * 1.8); g.stroke();
@@ -263,6 +264,7 @@ export class Renderer {
     if (m.slick) {
       for (let y = 0; y < m.rows; y++) for (let x = 0; x < m.cols; x++) {
         if (!m.slick[y * m.cols + x]) continue;
+        if (m.decor === 'foundry') { paintConveyor(g, m, x, y, ts); continue; }   // v1.70.5: a foundry's slick road is a conveyor belt
         const cx = (x + 0.5) * ts, cy = (y + 0.5) * ts, glass = bi === 3;
         // an irregular glaze that lets the cobbles show at its edges
         const grd = g.createRadialGradient(cx - ts * 0.12, cy - ts * 0.14, ts * 0.05, cx, cy, ts * 0.55);
@@ -300,6 +302,8 @@ export class Renderer {
         g.fillStyle = shade(B.grass, 0.24); g.fillRect(x0 + ts * 0.08, y0 + ts * 0.06, w0 - ts * 0.16, ts * 0.05);
       } else if (t === T.ROCK) {
         if (!this.noTall) drawRock(g, cx, cy, ts, B);
+      } else if (t === T.WATER && m.decor && paintDecorWater(g, m, x, y, ts, rnd)) {
+        // a December field's void, slag or sea (src/game/scenery.js)
       } else if (t === T.WATER && !m.isSea?.(x, y)) {
         g.fillStyle = bi === 2 ? '#bfe6f5' : bi === 3 ? '#e0632f' : '#5aa7d8';
         roundRect(g, x * ts + ts * 0.04, y * ts + ts * 0.04, ts * 0.92, ts * 0.92, ts * 0.28); g.fill();
@@ -307,7 +311,7 @@ export class Renderer {
         g.beginPath(); g.arc(cx - ts * 0.12, cy, ts * 0.12, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
         g.beginPath(); g.arc(cx + ts * 0.14, cy + ts * 0.18, ts * 0.1, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
       } else if (t === T.TREE) {
-        const tr = rnd(); if (!this.noTall) drawTreeV2(g, cx, cy, ts, bi, tr);
+        const tr = rnd(); if (!this.noTall) { if (m.decor) drawDecorTree(g, cx, cy, ts, m.decor, tr, bi); else drawTreeV2(g, cx, cy, ts, bi, tr); }
       }
       if (m.rally.has(y * m.cols + x) && m.plotSet?.has(y * m.cols + x)) {
         // Rally plot (+10% fire rate): a small pennant beside the foundation.

@@ -257,38 +257,38 @@ Do not rebuild these. December entries extend them where noted.
 | DEC-204 | Content | Frame-time probe on each biome at Balanced quality; record | `tools/fps.mjs` | S | DEC-026, DEC-192 | NEW | STRETCH | B07 |
 | DEC-205 | Content | Biome achievements (hold wave 30 in each) | `src/meta/achievements.js` | S | DEC-183 | NEW | STRETCH | B07 |
 | DEC-206 | Content | Season Road XP bonus week for a featured biome (data only) | `src/meta/season.js` | S | DEC-183 | NEW | STRETCH | B07 |
-| DEC-207 | Levels | Map Cloudbridge (Sky): one narrow sky bridge is the only chokepoint; flyers cut across void | `src/game/maps.js` | M | DEC-183 | NEW | MUST | B08 |
-| DEC-208 | Levels | Map Windspire (Sky): road spirals round a central pillar; inner plots see three loops | `src/game/maps.js` | M | DEC-183 | NEW | MUST | B08 |
-| DEC-209 | Levels | Map Floating Steps (Sky): three short islands joined by two bridges, two chokepoints in series | `src/game/maps.js` | M | DEC-183 | NEW | STRETCH | B08 |
-| DEC-210 | Levels | Map Gearworks (Foundry): two conveyor roads merge at a single gate before the keep | `src/game/maps.js` | M | DEC-183 | NEW | MUST | B08 |
-| DEC-211 | Levels | Map Crucible (Foundry): road U-turns around a furnace island; island plots cover both legs | `src/game/maps.js` | M | DEC-183 | NEW | MUST | B08 |
-| DEC-212 | Levels | Map Piston Row (Foundry): three parallel lanes funnel into one hall | `src/game/maps.js` | M | DEC-183 | NEW | STRETCH | B08 |
-| DEC-213 | Levels | Map Drowned Plaza (Sunken): two roads alternate under the flood; centre plaza chokepoint | `src/game/maps.js` | M | DEC-183 | NEW | MUST | B08 |
-| DEC-214 | Levels | Map Tidegate (Sunken): a lock gate splits the road; flood decides the side | `src/game/maps.js` | M | DEC-183 | NEW | STRETCH | B08 |
-| DEC-215 | Levels | Map Coral Stairs (Sunken): stepped causeway with high-ground plots at each landing | `src/game/maps.js` | M | DEC-183 | NEW | STRETCH | B08 |
-| DEC-216 | Levels | Map Switchback Pass: triple switchback; one hill plot sees all three bends | `src/game/maps.js` | M | — | NEW | MUST | B08 |
-| DEC-217 | Levels | Map Hourglass: two wide approaches pinch into one 1-tile neck at mid-field | `src/game/maps.js` | M | — | NEW | MUST | B08 |
-| DEC-218 | Levels | Map Shepherd's Ring: road loops round the keep once; inner ring plots vs outer | `src/game/maps.js` | M | — | NEW | STRETCH | B08 |
-| DEC-219 | Levels | Map Fjord Watch: long road along a fjord with a single ford crossing | `src/game/maps.js` | M | — | NEW | STRETCH | B08 |
-| DEC-220 | Levels | `chokepoints(map)` metric (min-cut tiles near path) exported for tests and the generator | `src/game/maps.js` | M | — | NEW | MUST | B08 |
-| DEC-221 | Levels | Tests: each new map builds landscape+portrait, keep reachable, ≥1 distinct chokepoint, plot count in range | `tests/dec-maps.test.mjs` | M | DEC-220, DEC-207 | NEW | MUST | B08 |
-| DEC-222 | Levels | Sim: every new map, 6 runs at keep 0 and 2 — recorded; no map >20% off Meadow median wave | `tools/sim.mjs`, `docs/sim/` | M | DEC-221, DEC-024 | NEW | MUST | B08 |
-| DEC-223 | Levels | `mapThumb` previews and map-picker cards for the 13 maps | `src/ui/screens.js` | S | DEC-221 | NEW | MUST | B08 |
-| DEC-224 | Levels | Unlock rules for the 13 maps (`unlock` field) and `MAP_ORDER` placement | `src/game/maps.js` | S | DEC-221 | NEW | STRETCH | B08 |
-| DEC-225 | Levels | `src/game/mapgen.js`: seeded generator (path walk, plots, hills, rocks) using `Rng.fork('map')` | `src/game/mapgen.js`, `src/core/rng.js` | L | DEC-008, DEC-220 | NEW | MUST | B08 |
-| DEC-226 | Levels | Generator validity: 1,000 seeds all reachable, ≥10 plots, ≥1 chokepoint, path length in band | `tests/dec-mapgen.test.mjs` | M | DEC-225 | NEW | MUST | B08 |
-| DEC-227 | Levels | Generated maps share as 8-char short codes; code → identical map offline | `src/game/mapgen.js`, `src/core/rng.js` | M | DEC-225, DEC-012 | NEW | MUST | B08 |
-| DEC-228 | Levels | "Forge a map" screen: enter code or roll, preview, play (touch + keyboard) | `src/ui/screens.js`, `src/main.js` | M | DEC-227 | NEW | MUST | B08 |
-| DEC-229 | Levels | Generator difficulty score (path length, chokepoints, high ground) shown on the preview | `src/game/mapgen.js` | S | DEC-225 | NEW | STRETCH | B08 |
-| DEC-230 | Levels | `?map=CODE` link opens the forge with the map, works offline | `src/main.js` | S | DEC-227 | NEW | STRETCH | B08 |
-| DEC-231 | Levels | Friend challenge links carry a generated-map code | `src/ui/screens.js`, `src/meta/recap.js` | S | DEC-230 | NEW | STRETCH | B08 |
-| DEC-232 | Levels | Generator option: biome (classic five + three December) chosen from the code | `src/game/mapgen.js` | S | DEC-225, DEC-183 | NEW | STRETCH | B08 |
-| DEC-233 | Levels | Sim: 50 generated seeds — wave spread recorded; outliers rejected by the validator | `tools/sim.mjs`, `docs/sim/` | S | DEC-226, DEC-024 | NEW | MUST | B08 |
-| DEC-234 | Levels | Server: accept generated-map runs only on unranked boards (validator rejects ranked submits) | `functions/api/[[path]].js` | S | DEC-227 | NEW | MUST | B08 |
-| DEC-235 | Levels | Gauntlet stage-clear map preview with thumbnail | `src/ui/play.js`, `src/ui/screens.js` | M | DEC-223 | DUPLICATE-of GA-01 | STRETCH | B08 |
-| DEC-236 | Levels | Gauntlet map pool adds the non-biome December maps (behind a date flag) | `src/game/modes.js` | S | DEC-222 | NEW | STRETCH | B08 |
-| DEC-237 | Levels | Weekly modes rotate the new maps in from a `WEEKLY_DEC_FROM` key, old weeks unchanged | `src/game/modes.js`, `tests/modes.test.mjs` | S | DEC-222 | NEW | STRETCH | B08 |
-| DEC-238 | Levels | Map description line names its chokepoint ("Hold the neck at mid-field") | `src/game/maps.js` | S | DEC-221 | NEW | STRETCH | B08 |
+| DEC-207 | Levels | Map Cloudbridge (Sky): one narrow sky bridge is the only chokepoint; flyers cut across void | `src/game/maps.js` | M | DEC-183 | NEW | MUST ✓ (layout and sky look; B07 biome rules attach when DEC-183 lands) | B08 |
+| DEC-208 | Levels | Map Windspire (Sky): road spirals round a central pillar; inner plots see three loops | `src/game/maps.js` | M | DEC-183 | NEW | MUST ✓ | B08 |
+| DEC-209 | Levels | Map Floating Steps (Sky): three short islands joined by two bridges, two chokepoints in series | `src/game/maps.js` | M | DEC-183 | NEW | STRETCH ✓ | B08 |
+| DEC-210 | Levels | Map Gearworks (Foundry): two conveyor roads merge at a single gate before the keep | `src/game/maps.js` | M | DEC-183 | NEW | MUST ✓ (conveyors are slick road, drawn as belts) | B08 |
+| DEC-211 | Levels | Map Crucible (Foundry): road U-turns around a furnace island; island plots cover both legs | `src/game/maps.js` | M | DEC-183 | NEW | MUST ✓ | B08 |
+| DEC-212 | Levels | Map Piston Row (Foundry): three parallel lanes funnel into one hall | `src/game/maps.js` | M | DEC-183 | NEW | STRETCH (deferred: three parallel lanes into one hall is the Dragon's Spine and Cinder Road layout again; a reskin, cut by the B08 design bar) | B08 |
+| DEC-213 | Levels | Map Drowned Plaza (Sunken): two roads alternate under the flood; centre plaza chokepoint | `src/game/maps.js` | M | DEC-183 | NEW | MUST ✓ (layout, crossing plaza and flooded streets as mud; the alternating flood is B07's DEC-188) | B08 |
+| DEC-214 | Levels | Map Tidegate (Sunken): a lock gate splits the road; flood decides the side | `src/game/maps.js` | M | DEC-183 | NEW | STRETCH (deferred: the lock gate needs B07's flood rule, DEC-188, which is not merged) | B08 |
+| DEC-215 | Levels | Map Coral Stairs (Sunken): stepped causeway with high-ground plots at each landing | `src/game/maps.js` | M | DEC-183 | NEW | STRETCH ✓ | B08 |
+| DEC-216 | Levels | Map Switchback Pass: triple switchback; one hill plot sees all three bends | `src/game/maps.js` | M | — | NEW | MUST ✓ | B08 |
+| DEC-217 | Levels | Map Hourglass: two wide approaches pinch into one 1-tile neck at mid-field | `src/game/maps.js` | M | — | NEW | MUST ✓ | B08 |
+| DEC-218 | Levels | Map Shepherd's Ring: road loops round the keep once; inner ring plots vs outer | `src/game/maps.js` | M | — | NEW | STRETCH ✓ | B08 |
+| DEC-219 | Levels | Map Fjord Watch: long road along a fjord with a single ford crossing | `src/game/maps.js` | M | — | NEW | STRETCH (deferred: a long road with one river crossing repeats King's Bridge and Bogwater Ford; no distinct chokepoint left for it) | B08 |
+| DEC-220 | Levels | `chokepoints(map)` metric (min-cut tiles near path) exported for tests and the generator | `src/game/maps.js` | M | — | NEW | MUST ✓ | B08 |
+| DEC-221 | Levels | Tests: each new map builds landscape+portrait, keep reachable, ≥1 distinct chokepoint, plot count in range | `tests/dec-maps.test.mjs` | M | DEC-220, DEC-207 | NEW | MUST ✓ | B08 |
+| DEC-222 | Levels | Sim: every new map, 6 runs at keep 0 and 2 — recorded; no map >20% off Meadow median wave | `tools/sim.mjs`, `docs/sim/` | M | DEC-221, DEC-024 | NEW | MUST ✓ | B08 |
+| DEC-223 | Levels | `mapThumb` previews and map-picker cards for the 13 maps | `src/ui/screens.js` | S | DEC-221 | NEW | MUST ✓ (10 fields) | B08 |
+| DEC-224 | Levels | Unlock rules for the 13 maps (`unlock` field) and `MAP_ORDER` placement | `src/game/maps.js` | S | DEC-221 | NEW | STRETCH ✓ | B08 |
+| DEC-225 | Levels | `src/game/mapgen.js`: seeded generator (path walk, plots, hills, rocks) using `Rng.fork('map')` | `src/game/mapgen.js`, `src/core/rng.js` | L | DEC-008, DEC-220 | NEW | MUST ✓ | B08 |
+| DEC-226 | Levels | Generator validity: 1,000 seeds all reachable, ≥10 plots, ≥1 chokepoint, path length in band | `tests/dec-mapgen.test.mjs` | M | DEC-225 | NEW | MUST ✓ | B08 |
+| DEC-227 | Levels | Generated maps share as 8-char short codes; code → identical map offline | `src/game/mapgen.js`, `src/core/rng.js` | M | DEC-225, DEC-012 | NEW | MUST ✓ | B08 |
+| DEC-228 | Levels | "Forge a map" screen: enter code or roll, preview, play (touch + keyboard) | `src/ui/screens.js`, `src/main.js` | M | DEC-227 | NEW | MUST ✓ | B08 |
+| DEC-229 | Levels | Generator difficulty score (path length, chokepoints, high ground) shown on the preview | `src/game/mapgen.js` | S | DEC-225 | NEW | STRETCH ✓ | B08 |
+| DEC-230 | Levels | `?map=CODE` link opens the forge with the map, works offline | `src/main.js` | S | DEC-227 | NEW | STRETCH ✓ | B08 |
+| DEC-231 | Levels | Friend challenge links carry a generated-map code | `src/ui/screens.js`, `src/meta/recap.js` | S | DEC-230 | NEW | STRETCH ✓ | B08 |
+| DEC-232 | Levels | Generator option: biome (classic five + three December) chosen from the code | `src/game/mapgen.js` | S | DEC-225, DEC-183 | NEW | STRETCH (deferred: the three December biomes are B07 (DEC-183); the Forge instead picks one of seven looks from the code, and the wave biome cycle is untouched) | B08 |
+| DEC-233 | Levels | Sim: 50 generated seeds — wave spread recorded; outliers rejected by the validator | `tools/sim.mjs`, `docs/sim/` | S | DEC-226, DEC-024 | NEW | MUST ✓ | B08 |
+| DEC-234 | Levels | Server: accept generated-map runs only on unranked boards (validator rejects ranked submits) | `functions/api/[[path]].js` | S | DEC-227 | NEW | MUST ✓ | B08 |
+| DEC-235 | Levels | Gauntlet stage-clear map preview with thumbnail | `src/ui/play.js`, `src/ui/screens.js` | M | DEC-223 | DUPLICATE-of GA-01 | STRETCH (deferred: GA-01 needs a new Gauntlet stage-clear screen; Gauntlet UI is outside the map work) | B08 |
+| DEC-236 | Levels | Gauntlet map pool adds the non-biome December maps (behind a date flag) | `src/game/modes.js` | S | DEC-222 | NEW | STRETCH (deferred: changes a ranked rotation; kept out so every ranked seed stays byte-identical in 1.70.5) | B08 |
+| DEC-237 | Levels | Weekly modes rotate the new maps in from a `WEEKLY_DEC_FROM` key, old weeks unchanged | `src/game/modes.js`, `tests/modes.test.mjs` | S | DEC-222 | NEW | STRETCH (deferred: same reason as DEC-236; weekly pools are unchanged) | B08 |
+| DEC-238 | Levels | Map description line names its chokepoint ("Hold the neck at mid-field") | `src/game/maps.js` | S | DEC-221 | NEW | STRETCH ✓ | B08 |
 | DEC-239 | Modes | Practice mode: unlimited gold, no board, no Renown, no Season XP; entry in `modes.js` `LOCAL_MODES` | `src/game/modes.js`, `src/ui/local.js`, `src/game/engine.js` | M | DEC-018 | DUPLICATE-of CL-32 | MUST | B09 |
 | DEC-240 | Modes | Practice guard: run never calls submit; summary says "Practice"; test | `src/main.js`, `tests/dec-modes.test.mjs` | S | DEC-239 | NEW | MUST | B09 |
 | DEC-241 | Modes | Practice tools: jump to wave N, spawn a chosen foe, toggle castle invulnerable | `src/ui/play.js`, `src/game/engine.js` | M | DEC-239 | NEW | STRETCH | B09 |
@@ -559,6 +559,7 @@ Each batch is shippable on its own and must leave `npm test` (and `npm run check
 - **Save-format impact:** Profile stores last forged codes (small list, default empty).
 - **Sim impact:** YES: per-map and 50-seed generator sims.
 - **Server impact:** YES: validator rejects generated-map runs on ranked boards.
+- **Status (v1.70.5):** shipped all 17 MUST (DEC-207, 208, 210, 211, 213, 216, 217, 220–223, 225–228, 233, 234) and STRETCH DEC-209, 215, 218, 224, 229, 230, 231, 238: ten new fields (`DEC_MAPS` in `src/game/maps.js`), `chokepoints(map)`, the Forge (`src/game/mapgen.js`, `src/ui/forge.js`, mode `forge`, Realm only). Deferred: DEC-212, 214, 219, 232, 235, 236, 237 (reasons in the rows). Profile v4→v5 adds `forged` (`profile4to5`, fixture `profile-1.70.4`). Sims in `docs/sim/RESULTS.md` (DEC-222, DEC-233): every field within 20% of Meadow at keep 0 and 2; the 50-seed forge sweep averages the same as Meadow over 50 seeds. Server: `POST runs` refuses map `forge` outside mode `forge` (`generatedRunReason`). For later batches: a map's `look`/`decor` repaint only the first land; B07 can give the sky, foundry and sunken fields their biome rules by id (`cloudbridge`, `windspire`, `steps`, `gearworks`, `crucible`, `drowned`, `coral`).
 
 ### B09 · Modes
 

@@ -1,6 +1,6 @@
 {
   "name": "bastion-siege",
-  "version": "1.70.4",
+  "version": "1.70.5",
   "private": true,
   "type": "module",
   "description": "Endless castle tower defense for the browser. Static site + Cloudflare Pages Functions + D1.",

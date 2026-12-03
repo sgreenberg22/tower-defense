@@ -115,11 +115,11 @@ test('renderers read the palette: 2D bars, statuses, class rings and range rings
 
 // ---------- save format ----------
 test('save format: profile v3 → v4 turns the Colorblind switch into a palette (true → deuteranopia), and the new settings get defaults', () => {
-  assert.equal(PROFILE_VERSION, 4);
+  assert.ok(PROFILE_VERSION >= 4, 'v4 is where the palettes arrived (v1.70.5 moved on to v5)');
   const v3 = fixture('profile-1.70.1');
   assert.equal(v3.v, 3); assert.equal(v3.settings.colorblind, true);
   const { obj, from } = migrateProfile(v3);
-  assert.equal(from, 3); assert.equal(obj.v, 4); assert.equal(obj.settings.colorblind, 'deuteranopia');
+  assert.equal(from, 3); assert.equal(obj.v, PROFILE_VERSION); assert.equal(obj.settings.colorblind, 'deuteranopia');
   assert.equal(v3.settings.colorblind, true, 'the input is not changed');
   assert.deepEqual(obj.settings.keys, v3.settings.keys, 'the 1.70.1 key bindings are kept');
   assert.equal(migrateProfile({ ...v3, settings: { ...v3.settings, colorblind: false } }).obj.settings.colorblind, 'off');

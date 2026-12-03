@@ -193,7 +193,7 @@ export const SIEGE = {
   maps: ['meadow', 'twin', 'cross', 'coil', 'bog', 'spine', 'frontier', 'hive', 'fork', 'ravine'],
 };
 export const SIEGE_COST = { archer: 1, firetrap: 1, cannon: 2, mage: 2, flak: 2, ballista: 2, frost: 2, barracks: 2, venom: 2, catapult: 3, artillery: 3, tesla: 3, gatling: 3, obelisk: 4, voidwell: 4, trebuchet: 4 };
-export const LOCAL_MODES = ['hero', 'siege', 'bossrush', 'draft', 'night', 'duo', 'sudden', 'boonstorm', 'trials', 'assault', 'raid', 'conquest', 'blitz', 'dominion', 'warrior', 'warlord', 'warassault', 'seasiege'];
+export const LOCAL_MODES = ['hero', 'siege', 'bossrush', 'draft', 'night', 'duo', 'sudden', 'boonstorm', 'trials', 'assault', 'raid', 'conquest', 'blitz', 'dominion', 'warrior', 'warlord', 'warassault', 'seasiege', 'forge'];
 export const isLocalMode = (m) => LOCAL_MODES.includes(m);
 // The main game's own modes (v1.70): the endless run, the Frontier, the Daily, friend challenges and Realm marches.
 // Every mode id the game can start is in CLASSIC_MODES, MODE_IDS or LOCAL_MODES; docs/MODES.md documents each one.

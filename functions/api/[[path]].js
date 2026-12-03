@@ -14,6 +14,7 @@ import { RAID_MAX, isAssaultMode } from '../../src/game/assault.js';
 import { isNewMode, lastStandWaves, sprintBoardValue, weeklySetup, cleanSprintLevel, sprintBoardId, SPRINT_BOARDS } from '../../src/game/modes.js';
 import { weeklyDecrees, decreeAmount, decreeGoal, decreePerks, DECREE, WONDERS, WONDER, wonderStones, warlordFor, warlordById } from '../../src/game/living.js';
 import { MAPS } from '../../src/game/maps.js';
+import { generatedRunReason } from '../../src/game/mapgen.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, recovery_hash TEXT UNIQUE NOT NULL, name TEXT NOT NULL, friend_code TEXT UNIQUE NOT NULL, title TEXT, clan_id TEXT, best_wave INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, last_seen INTEGER NOT NULL);
@@ -637,6 +638,10 @@ const routes = {
     const local = isLocalMode(r.mode);   // Hero Mode and the Daily Siege: they feed the Realm, but only the Siege has a board (a daily one)
     if (special || r.mode === 'siege' || r.mode === 'trials' || isAssaultMode(r.mode)) r.start = 1;   // Hero Mode keeps its head start (adaptive or picked)
     const noBoards = special || local;
+    // v1.70.5 (DEC-234): a forged field is unranked. Only the 'forge' mode (Realm only, no board) may carry it, so a forged map
+    // sent as a classic, Daily, challenge or weekly run is refused before it can touch a board.
+    const gen = generatedRunReason(r);
+    if (gen) return { accepted: false, reason: gen };
     const reason = validateRun(r);
     if (reason) return { accepted: false, reason };
     // A resend of a run the server already has (the reply was lost, the outbox retried) must not count twice.

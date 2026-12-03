@@ -1053,3 +1053,27 @@ body.pad-nav :focus, body.pad-nav [data-pad-focus] { outline: 3px solid #ffd666;
 /* High contrast: a button that cannot be pressed yet stays readable (no fading to grey). */
 :root[data-contrast="high"] .btn:disabled { opacity: 1; filter: none; background: #1d1712; color: #f0e6d0; border-color: #8a7a60; }
 :root[data-contrast="high"] .opt .box { border: 2px solid #f2e6c8; background: #000; }
+/* ---- v1.70.5 · the Forge and the December fields ---- */
+.map-card .map-choke { color: var(--gold); font-weight: 700; line-height: 1.25; }
+.map-card.forge-entry { border-style: dashed; }
+.forge-screen .forge-code { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.forge-screen .forge-input { flex: 1 1 9rem; min-width: 0; min-height: 44px; font: 800 calc(1.25rem * var(--text-scale))/1 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; padding: .45rem .7rem; border-radius: 10px; border: 2px solid var(--ink); background: #fffaf0; color: #1a1410; }
+:root[data-contrast="high"] .forge-screen .forge-input { background: #fff; color: #000; border-color: #f2e6c8; }
+.forge-screen .forge-input[aria-invalid="true"] { border-color: #e0634f; box-shadow: 0 0 0 2px #e0634f; }
+.forge-screen .forge-code .btn { min-height: 44px; }
+.forge-screen .forge-err { min-height: 1.2em; margin: .3rem 0 .2rem; color: #ffb3a8; font-weight: 700; }
+.forge-screen .forge-card { display: grid; gap: .7rem; padding: .7rem; }
+.forge-screen .forge-thumb canvas { display: block; width: 100%; height: auto; border-radius: 8px; border: 2px solid var(--ink); }
+.forge-screen .forge-facts { display: grid; grid-template-columns: auto 1fr; gap: .2rem .8rem; margin: 0; }
+.forge-screen .forge-facts dt { color: var(--muted); }
+.forge-screen .forge-facts dd { margin: 0; font-weight: 700; }
+.forge-screen .forge-note { margin: 0; font-size: calc(.9rem * var(--text-scale)); }
+.forge-screen .forge-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .8rem; }
+.forge-screen .forge-side { display: grid; gap: .6rem; }
+.forge-screen .forge-play { width: 100%; min-height: 52px; }
+.forge-screen .forge-recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .6rem; }
+.forge-screen .forge-past { display: grid; gap: .25rem; padding: .45rem; text-align: left; color: var(--text); cursor: pointer; }
+.forge-screen .forge-past canvas { width: 100%; height: auto; border-radius: 6px; border: 2px solid var(--ink); }
+@media (min-width: 760px) {
+  .forge-screen .forge-card { grid-template-columns: 1.4fr 1fr; align-items: start; }
+}

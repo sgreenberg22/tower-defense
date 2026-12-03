@@ -8,6 +8,7 @@ import { audio } from './game/audio.js';
 import { isVanguardStart } from './meta/adaptive.js';
 import { PlaySession } from './ui/play.js';
 import { setupScreen, summaryScreen, keepScreen, achievementsScreen, statsScreen, settingsModal, socialScreen } from './ui/screens.js';
+import { forgeScreen, readCode } from './ui/forge.js';
 import { homeScreen, helpScreen } from './ui/home.js';
 import { codexScreen } from './ui/codex.js';
 import { prestigeScreen } from './ui/prestige.js';
@@ -83,6 +84,10 @@ class App {
     this.dailyLogin();
     const m = location.hash.match(/#c=([\w-]+)/);
     if (m) { this.pendingChallenge = decodeChallenge(m[1]); history.replaceState(null, '', location.pathname); }
+    // v1.70.5 (DEC-230): ?map=CODE opens the Forge on that field once the home screen is up. No network needed.
+    const fm = /[?&]map=([0-9A-Za-z -]{8,11})/.exec(location.search);
+    this.pendingForge = fm && readCode(decodeURIComponent(fm[1])) ? readCode(decodeURIComponent(fm[1])) : null;
+    if (fm) history.replaceState(null, '', location.pathname + location.hash);
     window.addEventListener('pointerdown', () => audio.init(), { once: true });
     // Screens animate in once. A screen that re-renders in place (a tab, a purchase, online data arriving) should not
     // replay its entrance, so each new screen is marked settled once its entrance has played.
@@ -97,6 +102,7 @@ class App {
     this.showHome();
     this.refreshOnline();
     this.askName();
+    if (this.pendingForge && this.profile.nameSet) { const c = this.pendingForge; this.pendingForge = null; this.showForge(c); }
     if (this.profile.nameSet && !this.pendingChallenge) setTimeout(() => this.offerSupplies(), 700);
   }
 
@@ -119,6 +125,7 @@ class App {
       if (n.length < 2) { err.textContent = 'Pick a name of at least 2 characters.'; return; }
       p.name = n.slice(0, 20); p.nameSet = true; saveProfile(p);
       box.close(); this.showHome();
+      if (this.pendingForge) { const c = this.pendingForge; this.pendingForge = null; this.showForge(c); }
       setTimeout(() => this.offerSupplies(), 500);
       if (!p.online) { this.refreshOnline(); return; }
       if (p.online) { try { const r = await this.api.rename(p.name); if (r?.name && r.name !== p.name) { p.name = r.name; saveProfile(p); toast(`That name was changed to ${r.name}`); this.showHome(); } } catch { /* offline: kept locally */ } }
@@ -330,6 +337,7 @@ class App {
 
   showHome() { this.where = 'home'; if (!audio.musicOn || audio.mood.phase === 'menu') audio.startMusic('menu'); homeScreen(this); }
   showSetup(pre) { this.where = 'setup'; setupScreen(this, pre); }
+  showForge(code) { this.where = 'forge'; forgeScreen(this, code); }
   showKeep() { this.where = 'keep'; keepScreen(this); }
   showStats() { this.where = 'stats'; statsScreen(this); }
   showAchievements(tab) { this.where = 'ach'; achievementsScreen(this, tab); }

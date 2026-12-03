@@ -1,7 +1,7 @@
 // Bastion Siege — every tunable number lives here.
 // Units: distances in tiles, time in seconds, speeds in tiles/second, rates in shots/second.
 
-export const VERSION = '1.70.4';
+export const VERSION = '1.70.5';
 
 // December feature flags (v1.70, DEC-018). Every main push reaches players, so December content that is not finished
 // ships switched off here and stays invisible. A batch turns its flag on in the same commit that finishes the feature.
