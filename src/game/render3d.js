@@ -21,6 +21,8 @@ import { TOWERS, TROOPS } from '../data/balance.js';
 import { T } from './maps.js';
 import { biomeIndex } from './waves.js';
 import { drawChampGround } from './champion-draw.js';
+import { Biome3D, surroundFor } from './biome3d.js';   // v1.70.6 (B07)
+import { drawFloodLayer, drawGustWarn } from './biome-draw.js';
 import { INK, TAU, shade, roundRect } from './draw-util.js';
 
 let THREE = null;
@@ -418,7 +420,7 @@ export class Renderer3D extends Renderer {
   // ---------- the 3D world ----------
   ensureWorld(game, B) {
     const bi = (game.biomeIdx ? game.biomeIdx() : biomeIndex(game.wave));
-    const key = `${game.map.id}|${game.mapSeed || game.seed}|${bi}|${this.theme?.ground ? this.theme.id : ''}|${this.tiltIdx}`;
+    const key = `${game.map.id}|${game.mapSeed || game.seed}|${bi}|${this.theme?.ground ? this.theme.id : ''}|${this.tiltIdx}${game.decBiome ? '|x' + (this.caps.decExtras ? 1 : 0) : ''}`;
     if (key === this.worldKey) return;
     this.worldKey = key;
     this.disposeWorld();
@@ -427,7 +429,8 @@ export class Renderer3D extends Renderer {
     const grass = new THREE.Color(B.grass).multiplyScalar(0.9);
     this.scene.fog = new THREE.Fog(new THREE.Color(S.horizon), 38, 190);
     // the open country around the board
-    const big = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshLambertMaterial({ color: grass, map: fieldTexture(THREE, bi) }));
+    const sur = surroundFor(game.decBiome);   // v1.70.6: a December field is ringed by its own ground (cloud sea, iron floor, drowned plain), not a meadow
+    const big = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshLambertMaterial(sur ? { color: new THREE.Color(sur.color), map: sur.textured ? fieldTexture(THREE, bi) : null } : { color: grass, map: fieldTexture(THREE, bi) }));
     big.rotation.x = -Math.PI / 2; big.position.set(cols / 2, -0.04, rows / 2); grp.add(big);
     // the board itself
     this.mapMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
@@ -471,7 +474,7 @@ export class Renderer3D extends Renderer {
     }
     // mountains and hills far off
     const mtn = new THREE.Color(shade(S.horizon, bi >= 3 ? 0.05 : -0.32)), hill = new THREE.Color(B.grass).multiplyScalar(0.78);
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < (sur && !sur.trees ? 0 : 30); i++) {
       const far = i < 18, h = far ? 14 + rnd() * 26 : 3 + rnd() * 5, r = far ? 10 + rnd() * 16 : 4 + rnd() * 5;
       const geo = far ? new THREE.ConeGeometry(r, h, 5 + Math.floor(rnd() * 3)) : new THREE.SphereGeometry(r, 10, 6, 0, TAU, 0, Math.PI / 2);
       const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: far ? mtn : hill, flatShading: true }));
@@ -482,11 +485,11 @@ export class Renderer3D extends Renderer {
       grp.add(mesh);
     }
     // forests: low-poly pines scattered outside the board
-    const N = 340, fol = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 2.6, 6), sway(new THREE.MeshLambertMaterial({ flatShading: true }), 0.006, 'forest'), N);
+    const N = sur && !sur.trees ? 0 : 340, fol = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 2.6, 6), sway(new THREE.MeshLambertMaterial({ flatShading: true }), 0.006, 'forest'), N);
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.2, 0.9, 5), sway(new THREE.MeshLambertMaterial({ color: 0x5b3d24 }), 0.006, 'forest'), N);
     const mx = new THREE.Matrix4(), col = new THREE.Color(), base = new THREE.Color(bi === 2 ? '#d7ecf5' : bi === 3 ? '#3a2a28' : bi === 4 ? '#2a3550' : shade(B.grass, -0.36));
     let n = 0, tries = 0;
-    const vil = sea.length || !m.sea ? villageSpot(m, wetAt) : null;
+    const vil = !(sur && !sur.village) && (sea.length || !m.sea) ? villageSpot(m, wetAt) : null;
     while (n < N && tries++ < 6000) {
       const x = cols / 2 + (rnd() - 0.5) * 150, z = -70 + rnd() * (rows + 80);
       if (x > -5 && x < cols + 5 && z > -5 && z < rows + 5) continue;
@@ -504,6 +507,7 @@ export class Renderer3D extends Renderer {
     this.village = vil ? addVillage(THREE, grp, this.kit, vil, bi, rnd) : null;
     this.birds = addBirds(THREE, grp, m, bi, sea.length > 0);
     this.clouds = addCloudShadows(THREE, grp, cols, rows);
+    this.biome3d = game.decBiome ? new Biome3D(THREE, grp, game, { extras: this.caps.decExtras, B }) : null;   // v1.70.6 (DEC-192/193/194): water over the flood always; the scenery extras on Full
     this.fitSky(game);
     // atmosphere: light colour and strength follow the land
     const L = LIGHTS[bi] || LIGHTS[0];
@@ -570,7 +574,7 @@ export class Renderer3D extends Renderer {
     for (const m of this.models.values()) this.scene.remove(m.root); this.models.clear();
     for (const r of this.um.values()) this.dropUnit(r); this.um.clear();
     if (this.ghostModel) { this.scene.remove(this.ghostModel.root); this.ghostModel = null; }
-    this.castleModel = null; this.plotSet = null;
+    this.castleModel = null; this.plotSet = null; this.biome3d = null;
     this.world.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach((q) => { q.map?.dispose?.(); q.dispose?.(); }); });
     this.world = null;
   }
@@ -596,6 +600,7 @@ export class Renderer3D extends Renderer {
     this.bbStatic.axes(cam);
     if (this.waterTex && !this.reduced) { this.waterTex.offset.x = (this.time * 0.03) % 1; this.waterTex.offset.y = (this.time * 0.018) % 1; }
     if (!this.reduced) { WIND.value = this.time; this.tickLife(game, dt); }
+    this.biome3d?.update(game, dt, this.reduced);
     if (this.castleModel) this.castleModel.g.visible = !c0.wall;
     if (this.parapet) this.parapet.g.visible = !!c0.wall;
     this.matrices();
@@ -777,7 +782,7 @@ export class Renderer3D extends Renderer {
         m.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
         this.scene.add(m.root); this.models.set(t, m);
       }
-      m.root.position.set(t.cx, this.liftOf(game, t.cx, t.cy), t.cy);
+      m.root.position.set(t.cx, this.liftOf(game, t.cx, t.cy) - (game.decBiome === 'sunken' && game.towerFlooded(t) ? 0.14 : 0), t.cy);   // a drowned tower sits low in the water
       tickTowerModel(this.kit, m, t, this.time, TOWERS[t.type]);
       const ps = this.popScale(t);   // spring up when built, bounce when upgraded
       if (ps) { m.root.scale.set(ps[0], ps[1], ps[0]); m.popped = true; } else if (m.popped) { m.root.scale.set(1, 1, 1); m.popped = false; }
@@ -1011,6 +1016,8 @@ export class Renderer3D extends Renderer {
     if (game.night) this.drawNightGround(game);
     this.drawPortals(game);
     this.drawPlotsFlat(game, ui);
+    if (game.decBiome === 'sunken') drawFloodLayer(this, game);   // v1.70.6: the flooded ground, hatched, with its warning for the next one
+    if (game.decBiome === 'sky') drawGustWarn(this, game);
     if (this.hints !== 'off') drawPathFlow(g, ts, game, this.time);   // which way the horde comes, between waves
     for (const f of game.fields) {
       const a = Math.min(1, f.t);

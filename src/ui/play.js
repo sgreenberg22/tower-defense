@@ -11,7 +11,8 @@ import { Renderer3D, loadThree, TILTS } from '../game/render3d.js';
 import { FX, KILL_FX, impactKind } from '../game/fx.js';
 import { audio } from '../game/audio.js';
 import { currentTheme } from '../meta/events.js';
-import { TOWERS, TOWER_ORDER, TROOPS, TROOP_ORDER, GARRISON, ENEMIES, BOSSES, BOSS_DESC, BOONS, ARMORY, WEAPONS, GAME, WEATHER, COMBO, TIER, THREATS, ABILITIES, ART_KEYS, PLOTS, MASTERY_PERKS, UNDO, RECAP, PERK_STARS, hardening } from '../data/balance.js';
+import { TOWERS, TOWER_ORDER, TROOPS, TROOP_ORDER, GARRISON, ENEMIES, BOSSES, BOSS_DESC, BOONS, ARMORY, WEAPONS, GAME, WEATHER, COMBO, TIER, THREATS, ABILITIES, ART_KEYS, PLOTS, MASTERY_PERKS, UNDO, RECAP, PERK_STARS, hardening, DEC_BIOMES, FOUNDRY, SKY } from '../data/balance.js';
+import { floodLine } from '../game/biomes.js';
 import { previewTypes, biomeFor } from '../game/waves.js';
 import { adviceFor, foeDef } from '../game/counters.js';
 import * as eco from '../game/economy.js';
@@ -600,7 +601,13 @@ export class PlaySession {
     }
     const hz = g.hazard.active > 0 && g.phase === 'wave' ? g.hazard.kind : '';
     const hl = hz ? Math.ceil(g.hazard.active) : 0;
-    this.set('hazard', hz + '|' + hl, () => {
+    const bc = !hz && g.decBiome ? this.biomeChip(g) : null;   // v1.70.6 (B07): a December field's own status rides the weather chip's place
+    if (bc) {
+      this.set('hazard', 'b|' + bc.key, () => {
+        e.hazard.hidden = false; e.hazard.className = 'hazard-chip biome ' + bc.cls; e.hazard.title = bc.title;
+        e.hazard.replaceChildren(h('b', {}, bc.text), h('small', {}, bc.small));
+      });
+    } else this.set('hazard', hz + '|' + hl, () => {
       e.hazard.hidden = !hz;
       const W = hz && WEATHER.text[hz];
       e.hazard.className = 'hazard-chip ' + hz;
@@ -658,6 +665,58 @@ export class PlaySession {
     if (this.el.cmd) this.el.cmd.hidden = !g.auto;
   }
 
+  // The line a December field keeps in the weather chip's place: what its rule is doing right now.
+  biomeChip(g) {
+    const B = DEC_BIOMES[g.decBiome];
+    if (!B) return null;
+    if (g.decBiome === 'sunken') {
+      const st = g.flood(), names = floodLine(g.map, st, 'now');
+      const ids = st.ids.map((id) => (id.startsWith('road') ? t('biome.road', { n: Number(id.slice(4)) + 1 }) : t('biome.flight', { n: Number(id.slice(6)) + 1 })));
+      if (st.flooded.length) return { key: 'f|' + st.ids + '|' + st.warn, cls: st.warn ? 'flood warn' : 'flood', text: `≈ ${t('biome.flooded', { what: ids.join(' + ') })}`, small: st.warn ? t('biome.movesNext') : t('biome.leftWaves', { n: st.left }), title: names };
+      return { key: 'd|' + st.left, cls: st.warn ? 'flood warn' : 'flood dry', text: st.warn ? `≈ ${t('biome.floodNext')}` : `${B.icon} ${t('biome.dry')}`, small: st.warn ? t('biome.floodNextSmall') : t('biome.floodIn', { n: st.left }), title: B.rule };
+    }
+    if (g.decBiome === 'foundry') return g.wave >= FOUNDRY.from ? { key: 'p|' + g.wave, cls: 'foundry', text: `${B.icon} ${t('biome.plated', { pct: Math.round(FOUNDRY.shield * 100) })}`, small: t('biome.platedSmall'), title: B.rule } : null;
+    if (g.decBiome === 'sky') {
+      const gl = g.phase === 'wave' && g.wave >= SKY.gustFrom ? Math.max(0, Math.ceil(g.sky.next - g.waveClock)) : -1;
+      return { key: 's|' + gl, cls: 'sky' + (g.sky.warned ? ' warn' : ''), text: gl >= 0 ? `${B.icon} ${t('biome.gustIn', { n: gl })}` : `${B.icon} ${B.name}`, small: t('biome.skySmall'), title: B.rule };
+    }
+    return null;
+  }
+  // Chips for the next-wave panel, for the field's own rule.
+  biomeNext(g, plan) {
+    if (!g.decBiome) return [];
+    const B = DEC_BIOMES[g.decBiome], out = [];
+    if (g.decBiome === 'sunken') {
+      const st = g.flood();
+      if (st.warn && st.next.length) out.push(h('span', { class: 'warn flood-warn', title: floodLine(g.map, st, 'next') }, `≈ ${t('biome.floodNext')}`));
+      else if (st.flooded.length) out.push(h('span', { class: 'threat flood', title: floodLine(g.map, st, 'now') }, `≈ ${t('biome.floodedNow')}`));
+    } else if (g.decBiome === 'foundry' && g.wave >= FOUNDRY.from) out.push(h('span', { class: 'threat plated', title: B.rule }, `⚙ ${t('biome.plated', { pct: Math.round(FOUNDRY.shield * 100) })}`));
+    else if (g.decBiome === 'sky') out.push(h('span', { class: 'threat sky', title: B.rule }, `☁ ${t('biome.flyersLead')}`));
+    return out;
+  }
+
+  // The field's own events: the flood moving, the gusts, and one line about its rule the first time you meet it.
+  wireBiome(g) {
+    if (!g.decBiome) return;
+    const B = DEC_BIOMES[g.decBiome], fx = this.fx;
+    const later = (fn, ms) => setTimeout(() => this.alive && fn(), ms);
+    if (!this.opts.save && !this.opts.tutorial) later(() => toast(`${B.icon} ${B.name}: ${B.rule}`, { key: 'biome-' + B.id, ms: 5200 }), 2600);
+    if (g.decBiome === 'sunken') {
+      // a run resumed in the middle of a flood says where the water stands
+      if (this.opts.save && g.flood().flooded.length) later(() => this.sr.say(floodLine(g.map, g.flood(), 'now'), 1), 1500);
+      g.on('floodWarn', ({ line }) => { later(() => this.banner(`🌊 ${t('biome.risingT')}`, t('biome.risingS'), 'warn', 2600), 1800); this.sr.say(line, 1); audio.play('weatherWarn'); this.renderNext(); });
+      g.on('floodShift', ({ line }) => { later(() => this.banner(`≈ ${t('biome.shiftT')}`, t('biome.shiftS'), 'warn', 2600), 1800); this.sr.say(line, 1); audio.play('weatherWarn'); this.renderNext(); });
+    }
+    if (g.decBiome === 'sky') {
+      g.on('gustWarn', () => { this.sr.say(t('biome.gustWarn'), 1); });
+      g.on('gust', ({ n }) => {
+        if (!n) return;
+        toast(`☁ ${t('biome.gustToast')}`, { key: 'gust', ms: 1600 });
+        for (const e of g.enemies) if (!e.dead && e.air && !e.boss && e.gustT > 0 && !motionReduced(this.p.settings)) fx.burst(e.x, e.y, 3, { color: ['#ffffff', '#cfe8f7'], speed: 2.2, life: 0.4, gravity: 0, size: 0.06, shape: 'circle' });
+      });
+    }
+  }
+
   renderNext() {
     const g = this.game, e = this.el;
     if (g.phase !== 'build') { e.next.hidden = true; return; }
@@ -677,6 +736,7 @@ export class PlaySession {
       kids.push(h('button', { class: 'ico', title: `${def.name}: ${info || ''}`, 'aria-label': `${def.name}${boss ? '' : ' ×' + it.count}. ${info || ''}`, onclick: () => toast(h('div', { class: 'foe-intro' }, (() => { const c = h('canvas'); drawIcon(c, 'enemy', it.key, { def, size: 36, gear: plan.gear }); return c; })(), h('div', {}, h('b', {}, def.name), h('div', { class: 'muted' }, info || ''))), { ms: 4500, key: 'foeinfo' }) }, cv, boss ? '' : '×' + it.count));
     }
     if (plan.boss) kids.push(h('span', { class: 'warn' }, 'BOSS'));
+    kids.push(...this.biomeNext(g, plan));   // v1.70.6 (B07)
     if (g.living && isChampionWave(g.wave, g.fury)) kids.push(h('span', { class: 'warn champ', title: `One of ${g.warlord.name}'s Champions marches in this wave: far tougher than its kind, with a big bounty.` }, '🏆 Champion'));
     if (g.edict && g.edict.wave === g.wave) kids.push(h('span', { class: 'threat edict', title: 'The terms you accepted at the gate apply to this wave.' }, g.edict.text));
     if (g.encounter) kids.push(h('button', { class: 'threat offer', title: 'Someone is waiting at the gate', onclick: () => this.showEncounter(true) }, `${ENCOUNTERS[g.encounter.id].icon} Offer at the gate`));
@@ -696,8 +756,8 @@ export class PlaySession {
     }
     if (g.wave > 1 || g.phase === 'build') {
       const strip = waveStrip(g).slice(1);
-      if (strip.length) kids.push(h('span', { class: 'wave-strip', role: 'img', 'aria-label': 'Coming waves: ' + strip.map((x) => `${x.wave} ${KIND_WORD[x.kind]}`).join(', ') },
-        strip.map((x) => h('i', { class: 'ws ' + x.kind, title: `Wave ${x.wave}: ${KIND_WORD[x.kind]}${x.threat ? ' · ' + THREATS[x.threat].name : ''}` }, String(x.wave)))));
+      if (strip.length) kids.push(h('span', { class: 'wave-strip', role: 'img', 'aria-label': 'Coming waves: ' + strip.map((x) => `${x.wave} ${KIND_WORD[x.kind]}${x.flood ? ', ' + t('biome.stripFlood') : ''}`).join(', ') },
+        strip.map((x) => h('i', { class: 'ws ' + x.kind + (x.flood ? ' flood' : ''), title: `Wave ${x.wave}: ${KIND_WORD[x.kind]}${x.threat ? ' · ' + THREATS[x.threat].name : ''}${x.flood ? ' · ' + t('biome.stripFlood') : ''}` }, (x.flood ? '≈' : '') + String(x.wave)))));
     }
     e.next.replaceChildren(...kids);
   }
@@ -1099,6 +1159,7 @@ export class PlaySession {
         this._wreckTips.add(src.kind);
         toast(`${src.icon} ${TOWERS[tower.type].name} wrecked by ${src.name}.${tip}`, { key: 'wrecked-' + src.kind, ms: 2200 }); } else toast('Towers wrecked. Repair them between waves.', { key: 'wrecked' }); });
     g.on('mark', ({ enemy }) => { audio.play('mark'); fx.text(enemy.x, enemy.y - enemy.size - 0.5, '🎯 Marked', { color: '#ffb3a8', size: 0.22, life: 0.7 }); fx.ring(enemy.x, enemy.y, 0.9, '#ff8a7a', 0.4, 0.05); });
+    this.wireBiome(g);   // v1.70.6 (B07): Sky Islands, Foundry and Sunken City events
     g.on('hazardWarn', ({ kind }) => {
       audio.play('weatherWarn'); const W = WEATHER.text[kind];
       if (window.matchMedia('(max-width: 700px), (max-height: 520px)').matches) return;   // phones: the top-bar chip says it, nothing pops up

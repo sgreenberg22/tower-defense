@@ -1077,3 +1077,13 @@ body.pad-nav :focus, body.pad-nav [data-pad-focus] { outline: 3px solid #ffd666;
 @media (min-width: 760px) {
   .forge-screen .forge-card { grid-template-columns: 1.4fr 1fr; align-items: start; }
 }
+
+/* v1.70.6 (B07): December biomes. The flood is told by shape as well as colour: a wavy glyph and a dashed edge, never a tint alone. */
+.wave-strip .ws.flood { border-style: dashed; border-width: 2px; background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .22) 0 2px, transparent 2px 6px), rgba(0, 0, 0, .35); font-weight: 800; }
+.hazard-chip.biome { border-color: #7fc4cf; }
+.hazard-chip.biome.foundry { border-color: #d9852b; } .hazard-chip.biome.sky { border-color: #f0a6b8; }
+.hazard-chip.biome.warn { border-style: dashed; }
+.next-chip .flood-warn, .next-chip .flood { font-weight: 800; border: 2px dashed currentColor; border-radius: 6px; padding: 0 .3rem; }
+.next-chip .plated, .next-chip .sky { border-radius: 6px; }
+:root[data-contrast="high"] .hazard-chip.biome { border-color: #f2e6c8; }
+@media (prefers-reduced-motion: reduce) { .hazard-chip.biome.warn { animation: none; } }

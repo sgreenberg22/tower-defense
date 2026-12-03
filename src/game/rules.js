@@ -5,6 +5,7 @@ import { ECON, COMBO, GAME, MODIFIERS, DIFFICULTY, HEADSTART, ENEMIES, BOSSES } 
 import { realmDay, seedFor } from '../core/rng.js';
 import { isNewMode, validateModeRun } from './modes.js';
 import { isAssaultMode, validateAssaultRun } from './assault.js';
+import { MAPS } from './maps.js';
 
 export const MAX_WAVE = 2000;
 export const DAILY_V18 = '2026-10-14';
@@ -49,9 +50,23 @@ export function dailySetup(dateKey = realmDay()) {
   return { seed, map: maps[Math.floor(h / 13) % maps.length], modifiers, date: dateKey };
 }
 
+// v1.70.6 (B07): the December biome fields (Sky Islands, Clockwork Foundry, Sunken City) carry their own rules, but no seeded rotation
+// has them: the Daily, the Daily Siege, the Trials, the weekly modes, the Gauntlet and the Assault modes pick their maps from fixed lists. A run on one of those
+// boards that names a biome field is forged. Classic, Hero and the other local modes (and friend challenges) may be played on them.
+// The biome rules change neither a wave's head count nor what a kill is worth (flyers only take a larger share of the same count),
+// so maxKills and maxScore below hold for these fields unchanged. Returns the refusal reason, or null.
+export function biomeRunReason(r) {
+  const def = r && typeof r.map === 'string' && Object.prototype.hasOwnProperty.call(MAPS, r.map) ? MAPS[r.map] : null;
+  if (!def?.biome) return null;
+  if (r.mode === 'daily' || r.mode === 'siege' || r.mode === 'trials' || isNewMode(r.mode) || isAssaultMode(r.mode)) return 'biome fields are not on that board';
+  return null;
+}
+
 // Returns null when ok, or a reason string.
 export function validateRun(r, now = Date.now()) {
   if (!r || typeof r !== 'object') return 'bad payload';
+  const biomeBad = biomeRunReason(r);
+  if (biomeBad) return biomeBad;
   const num = (v) => Number.isFinite(v) && v >= 0;
   for (const k of ['wave', 'score', 'kills', 'heroKills', 'duration']) if (!num(r[k])) return 'bad ' + k;
   if (r.wave > MAX_WAVE) return 'wave too high';

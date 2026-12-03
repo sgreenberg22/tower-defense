@@ -8,7 +8,8 @@ import { buildMap, isBuildable, T, MUD_SLOW, SLICK_FAST, MAPS } from './maps.js'
 import { headStartPackage } from './rules.js';
 import { garrisonMethods } from './garrison.js';
 import { marchSetup } from './realmmap.js';
-import { ECON } from '../data/balance.js';
+import { ECON, SKY, FOUNDRY, FLOOD } from '../data/balance.js';
+import { floodState, plotFlooded, tileFlooded, openRoad, platingFor, waveBias, biomeOfMap, gustTime, floodLine } from './biomes.js';
 import { autoCommand } from './autobuild.js';
 import { warlordFor, warlordById, warlordTwist, isChampionWave, championType, CHAMPION, encounterFor, ENCOUNTERS, WARFRONT } from './living.js';
 import { HERO, SIEGE, SIEGE_COST, siegeSetup, siegeScore, BOSSRUSH, DRAFT, DRAFT_SPECIALS, NIGHT, DUO, SUDDEN, BOONSTORM, trialById, trialStars } from './modes.js';
@@ -124,6 +125,9 @@ export class Game {
     this.clock = 0;         // seconds on the clock: wave time at game speed plus the real-time breaks (see tickBuild)
     this.victory = false;
     this.map = buildMap(this.mapId, this.mapSeed, this.portrait, this.champMode ? CHAMP.mapScale : 1);
+    this.decBiome = this.map.biome || null;   // v1.70.6 (B07): 'sky' | 'foundry' | 'sunken' on a December field, null elsewhere (the wave cycle's own `biome` is separate)
+    this.sky = { next: gustTime(1), warned: false, flash: 0 };   // Sky Islands: the next gust on the wave clock
+    this._fw = -1; this._fs = null;
     this.listeners = {};
     this.rng = new Rng(seedFor(this.seed, 'combat'));
 
@@ -234,7 +238,7 @@ export class Game {
     if (picks > 0) { this.pickQueue = picks - 1; this.offerBoons(); }
   }
 
-  waveOpts() { return { ...this.livingOpts(), ascension: this.ascension, swarm: this.mod.swarm, double: this.mod.double, ...(this.bossRush ? { countScale: BOSSRUSH.escort } : {}), ...(this.boonstorm ? { hpScale: BOONSTORM.hpScale, countScale: BOONSTORM.countScale } : {}), ...(this.mode === 'sprint' ? { hpScale: this.sprintCfg.hpScale, countScale: this.sprintCfg.countScale, gapScale: this.sprintCfg.gapScale } : {}), ...(this.march ? { marchFoe: this.march.foe } : {}), ...(this.opts.scout ? { scout: this.opts.scout } : {}) }; }
+  waveOpts() { return { ...this.livingOpts(), ascension: this.ascension, swarm: this.mod.swarm, double: this.mod.double, ...(this.bossRush ? { countScale: BOSSRUSH.escort } : {}), ...(this.boonstorm ? { hpScale: BOONSTORM.hpScale, countScale: BOONSTORM.countScale } : {}), ...(this.mode === 'sprint' ? { hpScale: this.sprintCfg.hpScale, countScale: this.sprintCfg.countScale, gapScale: this.sprintCfg.gapScale } : {}), ...(this.march ? { marchFoe: this.march.foe } : {}), ...(this.opts.scout ? { scout: this.opts.scout } : {}), ...(this.decBiome ? waveBias(this.mapId) : {}) }; }
   // The warlord's favored foes, a warlord's or an encounter's change to the head count and toughness of the next wave.
   livingOpts() {
     const o = {};
@@ -317,6 +321,26 @@ export class Game {
     this.emit('claim', { x, y, cost: c });
     return true;
   }
+  // ---------- the flood (v1.70.6, B07 · DEC-188) ----------
+  // The Sunken City's flood for the current wave: a pure function of the seed and the wave number (src/game/biomes.js), so a saved
+  // run resumes into exactly the same water. Every other field gets the quiet state.
+  flood() {
+    if (this._fw === this.wave && this._fs) return this._fs;
+    const st = floodState(this.map, this.seed, this.wave);
+    st.slow = new Set();
+    for (const i of st.flooded) if (this.map.basins[i].kind === 'flight') for (const k of this.map.basins[i].tiles) st.slow.add(k);
+    this._fw = this.wave; this._fs = st;
+    return st;
+  }
+  // Is the tower (or trap) standing in the water? A drowned tower is silent: it keeps its place, level and health, it just does not act.
+  towerFlooded(t) {
+    if (!this.decBiome || this.decBiome !== 'sunken') return false;
+    const st = this.flood();
+    if (!st.flooded.length) return false;
+    const k = this.plotKey(t.x, t.y);
+    return TOWERS[t.type].trap ? tileFlooded(this.map, st, k) : plotFlooded(this.map, st, k);
+  }
+  plotFlooded(p) { return this.decBiome === 'sunken' && plotFlooded(this.map, this.flood(), p.k); }
   openPlots() { return this.map.plots.filter((p) => this.claimed.has(p.k)); }
   freePlots() { return this.openPlots().filter((p) => !this.towerAt(p.x, p.y)); }
   // ---------- castle abilities ----------
@@ -1355,6 +1379,7 @@ export class Game {
     if (this.map.lanes) this.navalPlan();   // Sea Siege: the wave sails in
     this.waveTotal = this.spawnQueue.length;   // for the wave progress bar; summoned foes can push it up (see waveProgress)
     this.waveClock = 0; this.waveLeaks = 0; this.enraged = false;
+    if (this.sky) { this.sky.next = gustTime(1); this.sky.warned = false; this.sky.flash = 0; }
     this.stats.waveMark = { kills: this.stats.kills, leaks: this.stats.leaks, gold: this.stats.goldEarned, time: this.stats.time };   // v1.61: what this wave has done so far (pause menu)
     const weather = this.march && this.wave < MARCH_WEATHER ? null : this.biome.hazard;
     this.hazard = { t: 5 + this.rng.range(0, 5), active: 0, kind: weather, warned: false };
@@ -1430,6 +1455,11 @@ export class Game {
     if (this.drafting) this.offerDraft();
     this.edict = null;
     if (this.living && !this.free && !this.puzzle && !this.tutorial && !this.champMode) this.offerEncounter();
+    if (this.decBiome === 'sunken') {   // v1.70.6 (DEC-189): the flood moves on this wave, or will on the next one
+      const st = this.flood(), was = floodState(this.map, this.seed, w);
+      if (st.epoch !== was.epoch) this.emit('floodShift', { state: st, line: floodLine(this.map, st, 'now') });
+      else if (st.warn && st.next.length) this.emit('floodWarn', { state: st, line: floodLine(this.map, st, 'next') });
+    }
     this.emit('buildPhase', { wave: this.wave });
     if (this.auto) autoCommand(this);
   }
@@ -1525,7 +1555,7 @@ export class Game {
       boss = { ...b, cycle: plan.boss?.cycle || 0 };
       def = b;
     } else def = ENEMIES[type];
-    const pathIdx = spawnIdx % this.map.paths.length;
+    const pathIdx = this.decBiome === 'sunken' ? openRoad(this.map, this.flood(), spawnIdx) : spawnIdx % this.map.paths.length;   // a flooded road is closed: its foes take the dry one
     let path = this.map.paths[pathIdx];
     if (def.air && !def.roads) path = [path[0], this.map.castle];
     const cycleMult = boss ? 1 + boss.cycle * 0.6 : 1;
@@ -1544,6 +1574,10 @@ export class Game {
       stealthT: 0, cd: 1 + this.rng.range(0, 1), cd2: 2, dead: false, flash: 0, gear: plan.gear, bob: this.rng.range(0, 6),
       blocker: null, raised: !!opts.raised, color: def.color, stunImmune: 0, enraged: !!this.enraged,
     };
+    if (this.decBiome === 'foundry' && !def.structure && !def.naval) {   // the Foundry forges plating on every foe at the gate
+      const pl = platingFor(hp, this.wave, !!boss);
+      if (pl > 0) { e.shield = Math.max(e.shield, pl); e.plated = pl; e.platedHit = -9; }
+    }
     if (opts.seg !== undefined) e.seg = opts.seg;
     if (opts.path) e.path = opts.path;
     // Remaining distance to castle for targeting.
@@ -1625,6 +1659,7 @@ export class Game {
     }
     if (this.landQueue?.length) this.navalTick(dt);
     this.updateHazard(dt);
+    if (this.decBiome === 'sky') this.updateSky(dt);
     this.updateWeapon(dt);
     this.champ?.update(dt);
     this.updateEnemies(dt);
@@ -1675,6 +1710,32 @@ export class Game {
       this.emit('hazard', { kind: h.kind, on: true });
     }
   }
+  // Sky Islands (v1.70.6, DEC-185): from wave SKY.gustFrom a gust sweeps the field every SKY.gustEvery seconds of wave time. It is
+  // announced SKY.gustWarn seconds ahead ('gustWarn'), then throws every flyer (not bosses) SKY.push tiles back toward where it came
+  // from ('gust'). The clock is the wave clock, so there is no randomness in it.
+  updateSky(dt) {
+    const S = this.sky;
+    if (this.wave < SKY.gustFrom || this.phase !== 'wave') return;
+    const t = this.waveClock;
+    if (!S.warned && t >= S.next - SKY.gustWarn && t < S.next) { S.warned = true; this.emit('gustWarn', { inSec: S.next - t }); }
+    if (t >= S.next) {
+      S.next += SKY.gustEvery; S.warned = false; S.flash = 0.9;
+      let n = 0;
+      for (const e of this.enemies) if (!e.dead && e.air && !e.boss && !e.naval && e.dist > 0.05) { this.pushBack(e, SKY.push); e.gustT = 0.6; n++; }
+      this.emit('gust', { n });
+    }
+    if (S.flash > 0) S.flash -= dt;
+  }
+  // Moves a foe back along its own route by d tiles (never past the start of it).
+  pushBack(e, d) {
+    let back = d;
+    while (back > 1e-6) {
+      const a = e.path[e.seg], dd = Math.hypot(e.x - a.x, e.y - a.y);
+      if (dd >= back) { e.x += ((a.x - e.x) / dd) * back; e.y += ((a.y - e.y) / dd) * back; e.dist -= back; back = 0; }
+      else { e.x = a.x; e.y = a.y; e.dist -= dd; back -= dd; if (e.seg > 0) e.seg--; else break; }
+    }
+    e.dist = Math.max(0, e.dist);
+  }
   weatherOn(kind) { return this.hazard.kind === kind && this.hazard.active > 0; }
   hazardRangeMult() { return this.weatherOn('sandstorm') ? WEATHER.sandRange : this.weatherOn('blizzard') ? WEATHER.blizzRange : 1; }
   hazardRateMult() { return this.weatherOn('blizzard') ? WEATHER.blizzRate : this.weatherOn('sandstorm') ? WEATHER.sandRate : 1; }
@@ -1721,6 +1782,7 @@ export class Game {
       // Trolls and the Hydra knit their wounds shut, unless fire or poison is eating at them.
       const regen = (e.def.regen || 0) + (this.tw?.regen && !e.boss ? this.tw.regen : 0);
       if (regen && e.hp < e.maxHp && !(e.burnT > 0) && !(e.poisonT > 0)) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * regen * (e.enraged ? 0.5 : 1) * dt);
+      if (e.plated && e.shield < e.plated && this.time - e.platedHit >= FOUNDRY.delay) e.shield = Math.min(e.plated, e.shield + e.plated * FOUNDRY.rate * dt);   // v1.70.6: plating re-knits when the foe is left alone
       if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slow = 0; }
       if (e.zvT > 0) { e.zvT -= dt; if (e.zvT <= 0) e.zv = 0; }
       if (e.hexT > 0) { e.hexT -= dt; if (e.hexT <= 0) e.hex = 0; }
@@ -1762,6 +1824,7 @@ export class Game {
       if (e.burrowT > 0) spd *= e.def.burrow.speed;
       else if (!e.air && this.map.mud && this.map.mud[Math.floor(e.y) * this.map.cols + Math.floor(e.x)]) spd *= MUD_SLOW;
       else if (!e.air && this.map.slick && this.map.slick[Math.floor(e.y) * this.map.cols + Math.floor(e.x)]) spd *= SLICK_FAST;
+      if (!e.air && this.decBiome === 'sunken') { const fs = this.flood().slow; if (fs.size && fs.has(Math.floor(e.y) * this.map.cols + Math.floor(e.x))) spd *= FLOOD.slow; }   // wading a drowned flight
       let move = spd * dt;
       const px = e.x, py = e.y;
       while (move > 0 && e.seg < e.path.length - 1) {
@@ -2092,6 +2155,7 @@ export class Game {
     if (o.bossMult && e.boss) mult *= o.bossMult;
     if (o.armoredMult && e.armor >= 30) mult *= o.armoredMult;
     let dmg = amount * mult;
+    if (e.plated) e.platedHit = this.time;
     if (e.shield > 0) {
       // Bubble shields (Warlock wards, Vanguard shields) soak damage, but arcane damage bursts them twice as fast.
       const k = type === 'magic' ? 2 : 1, need = dmg * k;
@@ -2211,6 +2275,7 @@ export class Game {
       t.recoil = Math.max(0, t.recoil - dt * 4);
       if (t.frozenT > 0) t.frozenT -= dt;
       if (t.ruined) { t.beam = null; continue; }
+      if (this.decBiome === 'sunken' && this.towerFlooded(t)) { t.beam = null; continue; }   // v1.70.6 (DEC-190): a drowned tower is silent, not destroyed
       if (t.cleanse && t.disabledT > 0) t.disabledT = 0;
       if (t.healRate && t.hp < t.maxHp && !this.noMend) t.hp = Math.min(t.maxHp, t.hp + t.maxHp * t.healRate * dt);
       if (t.disabledT > 0) { t.disabledT -= dt; t.beam = null; continue; }

@@ -3,7 +3,7 @@
 import { counterLine } from './metarecap.js';
 import { WARLORDS, WARLORD_FAVOR, CHAMPION, ENCOUNTERS, ENCOUNTER_IDS, ENCOUNTER, WONDER } from '../game/living.js';
 import { plural } from '../core/plural.js';
-import { TOWERS, TOWER_ORDER, TROOPS, TROOP_ORDER, ENEMIES, BOSSES, BOSS_DESC, WEAPONS, ABILITIES, BOONS, THREATS, MODIFIERS, KEEP, MASTERY_PERKS, PERK_STARS, ARMORY, COMBO, ASCENSION, DIFFICULTY, BIOMES, ART_KEYS } from '../data/balance.js';
+import { DEC_BIOMES, SKY, FOUNDRY, FLOOD, TOWERS, TOWER_ORDER, TROOPS, TROOP_ORDER, ENEMIES, BOSSES, BOSS_DESC, WEAPONS, ABILITIES, BOONS, THREATS, MODIFIERS, KEEP, MASTERY_PERKS, PERK_STARS, ARMORY, COMBO, ASCENSION, DIFFICULTY, BIOMES, ART_KEYS } from '../data/balance.js';
 import { MAPS, MAP_ORDER, SLICK_FAST, MUD_SLOW, SEA_MAPS } from '../game/maps.js';
 import { towerRole } from './unlockinfo.js';
 
@@ -161,6 +161,14 @@ export function landEntry(id) {
   const facts = [['Roads', String(m.paths ? m.paths.length : '—')]];
   if (m.slick?.length) facts.push(['Slick road', `${m.slick.length} tiles: foes ×${SLICK_FAST} speed`]);
   if (m.mud?.length) facts.push(['Mud', `${m.mud.length} tiles: walkers ×${MUD_SLOW} speed`]);
+  const B = m.biome ? DEC_BIOMES[m.biome] : null;   // v1.70.6 (B07, DEC-197): the field's biome and its hazard
+  if (B) {
+    facts.push(['Biome', `${B.name}: ${B.rule}`]);
+    facts.push(['Hazard', m.biome === 'sky' ? `A gust every ${SKY.gustEvery} s from wave ${SKY.gustFrom}, announced ${SKY.gustWarn} s ahead, throws flyers back ${SKY.push} tile. Flyers weigh ×${SKY.flyBoost} in the horde.`
+      : m.biome === 'foundry' ? `Plating worth ${Math.round(FOUNDRY.shield * 100)}% of a foe's health from wave ${FOUNDRY.from}, re-knitting ${Math.round(FOUNDRY.rate * 100)}% a second after ${FOUNDRY.delay} s unhit.`
+      : `From wave ${FLOOD.every + 1} the flood moves every ${FLOOD.every} waves${m.flood === 'roads' ? ': one road is closed and plots beside it go silent' : `: ${FLOOD.flights} of the causeway flights drown (foes ×${FLOOD.slow} speed) and the landings beside them go silent`}. Shown one wave early.`]);
+    facts.push(['Advice', B.tip]);
+  }
   if (m.unlock) facts.push(['Unlock', m.unlock.label]);
   if (m.choke) facts.push(['Hold', m.choke]);
   if (m.lanes) facts.push(['Sea lanes', `${m.lanes.length}: played in Sea Siege`]);

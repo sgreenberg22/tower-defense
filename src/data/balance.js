@@ -1,7 +1,7 @@
 // Bastion Siege — every tunable number lives here.
 // Units: distances in tiles, time in seconds, speeds in tiles/second, rates in shots/second.
 
-export const VERSION = '1.70.5';
+export const VERSION = '1.70.6';
 
 // December feature flags (v1.70, DEC-018). Every main push reaches players, so December content that is not finished
 // ships switched off here and stays invisible. A batch turns its flag on in the same commit that finishes the feature.
@@ -519,6 +519,31 @@ export const BIOMES = [
   { id: 'ash', name: 'Ashlands', grass: '#5a4a48', grass2: '#4f403e', path: '#8a5a44', path2: '#7a4d39', accent: '#e0632f', sky: '#3a2a2a', hazard: 'meteors' },
   { id: 'shadow', name: 'Shadowfen', grass: '#3d4a5e', grass2: '#354155', path: '#6b6487', path2: '#5d5778', accent: '#9a7ad8', sky: '#232a38', hazard: 'stealth' },
 ];
+
+// ---------- December biomes (v1.70.6, B07 · DEC-183) ----------
+// Three looks and rule sets that belong to a MAP (its `biome` field in src/game/maps.js), never to the wave cycle: BIOMES above
+// keeps its five entries and `biomeIndex(w)` is untouched, so every Daily, weekly and ranked seed makes the same waves as before.
+// The rules run only on the fields that name a biome (Cloudbridge, Windspire, Floating Steps · The Crucible, Gearworks · Drowned
+// Plaza, Coral Stairs). `look` is the field's own palette (the maps carry the same colours for drawing; this is the biome's default).
+export const DEC_BIOMES = {
+  sky: { id: 'sky', name: 'Sky Islands', icon: '☁', look: { grass: '#a7cf8a', grass2: '#97c17a', path: '#e8d6b0', path2: '#d9c59c', accent: '#f0a6b8', sky: '#cfe8f7' },
+    rule: 'Flyers dominate the horde, and every 20 seconds a gust shoves them back a tile.', tip: 'Flak, Archers and Mages: the sky is the road.' },
+  foundry: { id: 'foundry', name: 'Clockwork Foundry', icon: '⚙', look: { grass: '#7a6a5e', grass2: '#6d5e53', path: '#a58e74', path2: '#957f66', accent: '#d9652b', sky: '#3a2a2a' },
+    rule: 'Foes march in forged plating that is rebuilt before every wave and re-knits when they are left alone.', tip: 'Burst the plating with Mages and Cannons, and keep hitting.' },
+  sunken: { id: 'sunken', name: 'Sunken City', icon: '🌊', look: { grass: '#7fa596', grass2: '#709787', path: '#b9b3a2', path2: '#a8a291', accent: '#3f8f8a', sky: '#bfe0e0' },
+    rule: 'Every 5 waves the flood moves: drowned plots go silent and the horde takes the dry way.', tip: 'The next flood is shown one wave early: keep towers on both sides of the water.' },
+};
+// Sky Islands. flyBoost multiplies the weight of every flying foe in planWave (the wave mix is otherwise the usual one).
+// A gust is announced for `warn` seconds, then every live flyer is thrown `push` tiles back toward where it came from.
+export const SKY = { flyBoost: 4, gustEvery: 20, gustWarn: 2.5, push: 1, gustFrom: 6 };
+// Clockwork Foundry. A foe's plating is a bubble shield worth `shield` of its HP (bosses `bossShield`); it is forged at the
+// moment the foe leaves the gate, so each wave starts fully plated. A foe left alone for `delay` seconds re-knits `rate` of its
+// plating a second. Arcane damage bursts plating twice as fast (the old bubble rule), so Mages answer it.
+export const FOUNDRY = { shield: 0.22, bossShield: 0.1, delay: 2.5, rate: 0.28, from: 4 };
+// Sunken City. Epoch k covers waves 5k+1..5k+5. Epoch 0 is dry; from epoch 1 on the flood moves every `every` waves. A roads
+// field (Drowned Plaza) floods one road at a time; a flights field (Coral Stairs) drowns `flights` of its causeway flights.
+// A flooded plot (nearest to a flooded basin, within `reach` tiles) goes silent. Foes wading a drowned flight move at `slow`.
+export const FLOOD = { every: 5, firstEpoch: 1, reach: 2.3, slow: 0.55, flights: 2, flightSpan: 1.5, warnWaves: 1 };
 
 // ---------- Weather (the land's hazard, from wave 25 on) ----------
 export const WEATHER = {

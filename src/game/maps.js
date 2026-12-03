@@ -1,6 +1,6 @@
 // Map definitions + seeded procedural generator. Landscape grid is 16×10; portrait play transposes it.
 import { Rng, seedFor } from '../core/rng.js';
-import { PLOTS } from '../data/balance.js';
+import { PLOTS, FLOOD } from '../data/balance.js';
 import { forgeDef, forgeCode } from './mapgen.js';
 
 export const T = { GRASS: 0, PATH: 1, ROCK: 2, WATER: 3, HIGH: 4, CASTLE: 5, TREE: 6 };
@@ -277,7 +277,7 @@ Object.assign(MAPS, {
     rocks: [[0, 0], [15, 0], [0, 9], [14, 2]],
     water: [[7, 4], [8, 4], [7, 5], [8, 5], [1, 5], [2, 5], [1, 6], [13, 0], [14, 0], [15, 1]],
     slick: [[13, 8], [12, 8]],
-    look: { grass: '#7a6a5e', grass2: '#6d5e53', path: '#a58e74', path2: '#957f66', accent: '#d9652b' }, decor: 'foundry',
+    look: { grass: '#7a6a5e', grass2: '#6d5e53', path: '#a58e74', path2: '#957f66', accent: '#d9652b' }, decor: 'foundry', biome: 'foundry',
   },
   cloudbridge: {
     name: 'Cloudbridge', desc: 'Two islands float apart above the clouds, joined by one long sky bridge. Walkers must cross it; flyers simply cut across the void.', unlock: { wave: 22, label: 'Reach wave 22 on any map' },
@@ -291,7 +291,7 @@ Object.assign(MAPS, {
     water: [[5, 0], [6, 0], [7, 0], [8, 0], [9, 0], [10, 0], [5, 1], [6, 1], [7, 1], [8, 1], [9, 1], [10, 1], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [10, 2],
       [5, 3], [6, 3], [8, 3], [9, 3], [10, 3], [5, 4], [6, 4], [7, 4], [8, 4], [9, 4], [10, 4], [5, 6], [6, 6], [7, 6], [8, 6], [9, 6], [10, 6],
       [5, 7], [6, 7], [7, 7], [9, 7], [10, 7], [5, 8], [6, 8], [7, 8], [8, 8], [9, 8], [10, 8], [5, 9], [6, 9], [7, 9], [8, 9], [9, 9], [10, 9], [11, 0], [4, 9]],
-    look: { grass: '#a7cf8a', grass2: '#97c17a', path: '#e8d6b0', path2: '#d9c59c', accent: '#f0a6b8' }, decor: 'sky',
+    look: { grass: '#a7cf8a', grass2: '#97c17a', path: '#e8d6b0', path2: '#d9c59c', accent: '#f0a6b8' }, decor: 'sky', biome: 'sky',
   },
   drowned: {
     name: 'Drowned Plaza', desc: 'Two streets of a sunken city cross in the old plaza. The low streets are flooded and slow, the high ones dry and quick.', unlock: { wave: 26, label: 'Reach wave 26 on any map' },
@@ -304,7 +304,7 @@ Object.assign(MAPS, {
     high: [[7, 5], [9, 5], [7, 7], [9, 7], [4, 3], [12, 3], [14, 7]],
     rocks: [[15, 0], [0, 5]],
     water: [[0, 0], [1, 0], [0, 1], [4, 8], [5, 8], [4, 9], [5, 9], [6, 9], [14, 0], [13, 0], [15, 9], [15, 8], [11, 2], [12, 2], [12, 1]],
-    look: { grass: '#7fa596', grass2: '#709787', path: '#b9b3a2', path2: '#a8a291', accent: '#3f8f8a' }, decor: 'sunken',
+    look: { grass: '#7fa596', grass2: '#709787', path: '#b9b3a2', path2: '#a8a291', accent: '#3f8f8a' }, decor: 'sunken', biome: 'sunken', flood: 'roads',
   },
   gearworks: {
     name: 'Gearworks', desc: 'Two iron conveyors carry the horde in fast, then merge at a single gate just before the keep.', unlock: { wave: 32, label: 'Reach wave 32 on any map' },
@@ -317,7 +317,7 @@ Object.assign(MAPS, {
     high: [[6, 3], [9, 5], [13, 4], [13, 6], [5, 4], [1, 6], [10, 1], [6, 8]],
     rocks: [[15, 0], [0, 4], [15, 9], [12, 9]],
     water: [[1, 3], [2, 3], [13, 1], [14, 1], [9, 8], [10, 8]],
-    look: { grass: '#8a8f96', grass2: '#7c8188', path: '#b0a48e', path2: '#a1957f', accent: '#e0a030' }, decor: 'foundry',
+    look: { grass: '#8a8f96', grass2: '#7c8188', path: '#b0a48e', path2: '#a1957f', accent: '#e0a030' }, decor: 'foundry', biome: 'foundry',
   },
   ring: {
     name: "Shepherd's Ring", desc: 'The keep stands on a green island inside a ring road. Two flocks of raiders enter from opposite sides and walk the ring in opposite directions.', unlock: { wave: 34, label: 'Reach wave 34 on any map' },
@@ -338,7 +338,7 @@ Object.assign(MAPS, {
     high: [[7, 5], [9, 4], [5, 2], [11, 7], [11, 2], [5, 7], [2, 4], [14, 6]],
     rocks: [[8, 4]],
     water: [[0, 0], [1, 0], [0, 1], [15, 9], [14, 9], [15, 8], [0, 9], [0, 8], [15, 0], [14, 0], [2, 9]],
-    look: { grass: '#9bb7c9', grass2: '#8eaabd', path: '#d9d2c2', path2: '#c9c1b0', accent: '#5a7fa8' }, decor: 'sky',
+    look: { grass: '#9bb7c9', grass2: '#8eaabd', path: '#d9d2c2', path2: '#c9c1b0', accent: '#5a7fa8' }, decor: 'sky', biome: 'sky',
   },
   coral: {
     name: 'Coral Stairs', desc: 'A drowned causeway steps down across the reef in five flights. Each flight crosses open water; each landing is a dry plot.', unlock: { wave: 36, label: 'Reach wave 36 on any map' },
@@ -351,7 +351,7 @@ Object.assign(MAPS, {
     // the reef: water everywhere but the causeway, its landings, the camp's beach and the keep's shore
     water: reef([[0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [0, 3], [4, 1], [4, 3], [7, 3], [7, 5], [10, 5], [10, 7], [13, 7], [13, 9], [14, 9], [15, 9], [14, 7], [15, 7], [15, 6],
       [7, 1], [10, 3], [13, 5], [2, 3], [5, 5], [8, 7], [11, 9], [7, 0], [11, 3], [14, 5], [1, 4], [4, 6]]),
-    look: { grass: '#d9c79a', grass2: '#cdb98a', path: '#b7ab93', path2: '#a69a82', accent: '#e07a6a' }, decor: 'reef',
+    look: { grass: '#d9c79a', grass2: '#cdb98a', path: '#b7ab93', path2: '#a69a82', accent: '#e07a6a' }, decor: 'reef', biome: 'sunken', flood: 'flights',
   },
   steps: {
     name: 'Floating Steps', desc: 'Three small islands drift in a line, joined by two narrow bridges. Little room to build on each, but every foe crosses both bridges.', unlock: { wave: 48, label: 'Reach wave 48 on any map' },
@@ -361,7 +361,7 @@ Object.assign(MAPS, {
     rocks: [[0, 9]],
     water: [[4, 0], [5, 0], [4, 1], [5, 1], [4, 2], [5, 2], [4, 3], [5, 3], [4, 4], [5, 4], [4, 5], [5, 5], [4, 6], [5, 6], [4, 8], [5, 8], [4, 9], [5, 9],
       [10, 0], [11, 0], [10, 1], [11, 1], [10, 3], [11, 3], [10, 4], [11, 4], [10, 5], [11, 5], [10, 6], [11, 6], [10, 7], [11, 7], [10, 8], [11, 8], [10, 9], [11, 9], [15, 0], [6, 0], [9, 9]],
-    look: { grass: '#8fcf9a', grass2: '#80c08b', path: '#e3d2a8', path2: '#d3c194', accent: '#7ab8d8' }, decor: 'sky',
+    look: { grass: '#8fcf9a', grass2: '#80c08b', path: '#e3d2a8', path2: '#d3c194', accent: '#7ab8d8' }, decor: 'sky', biome: 'sky',
   },
 });
 // The December fields, in unlock order. They join MAP_ORDER (the battlefield picker, the Codex, Hero and the local modes),
@@ -525,6 +525,7 @@ export function buildMapFrom(id, def, seed = 'x', portrait = false, scale = 1) {
     id, name: def.name, cols, rows, tiles, mud: (def.mud || []).length ? mud : null, slick: (def.slick || []).length ? slick : null,
     paths: def.paths.map((p) => p.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }))),
     castle: { x: last[0] + 0.5, y: last[1] + 0.5 }, hidden: !!def.hidden, scale: sc,
+    biome: def.biome || null, floodKind: def.flood || null,   // v1.70.6 (B07): the December biome this field's rules come from
     look: def.look || null, decor: def.decor || null,   // v1.70.5: the field's own palette and scenery (drawing only)
     sea: !!def.sea, seaMask, laneMask, lanes: def.lanes ? def.lanes.map((L) => ({ pts: L.pts.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })), land: L.land | 0, bombard: !!L.bombard })) : null,
   };
@@ -605,6 +606,70 @@ function finalize(map) {
   // Raised ground that did not become a plot is just grass, so every platform you see is buildable.
   for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === T.HIGH && !map.plotSet.has(i)) map.tiles[i] = T.GRASS;
   map.startPlots = open.map((p) => p.k);
+  // v1.70.6 (B07): a sunken field's flood basins (empty on every other field)
+  const fl = floodBasins(map);
+  map.basins = fl.basins; map.plotBasin = fl.plotBasin;
+}
+
+// ---- Flood basins (v1.70.6, B07 · DEC-188) ----
+// The parts of a Sunken City field the flood can take. A `roads` field (Drowned Plaza) has one basin per road: the stretch only that
+// road walks. A `flights` field (Coral Stairs) has one basin per causeway flight: the road tiles round each stretch of shallows.
+// Every plot belongs to the basin it is clearly nearest to (within FLOOD.reach tiles) or to none; when its basin is flooded the plot
+// goes silent. Built from the finished (landscape or portrait) field, so a transposed field floods the same plots. Pure.
+export function pathTiles(p) {
+  const out = [];
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i], b = p[i + 1], dx = Math.sign(b.x - a.x), dy = Math.sign(b.y - a.y);
+    let x = Math.floor(a.x), y = Math.floor(a.y); const x1 = Math.floor(b.x), y1 = Math.floor(b.y);
+    if (!i) out.push([x, y]);
+    while (x !== x1 || y !== y1) { x += dx; y += dy; out.push([x, y]); }
+  }
+  return out;
+}
+export function floodBasins(map) {
+  const none = { basins: [], plotBasin: new Map() };
+  if (map.biome !== 'sunken' || !map.floodKind || !map.plots) return none;
+  const cols = map.cols, key = (x, y) => y * cols + x;
+  const cx = Math.floor(map.castle.x), cy = Math.floor(map.castle.y);
+  let basins = [];
+  if (map.floodKind === 'roads' && map.paths.length > 1) {
+    const sets = map.paths.map((p) => new Set(pathTiles(p).map(([x, y]) => key(x, y))));
+    basins = map.paths.map((p, i) => ({
+      id: 'road' + i, kind: 'road', road: i,
+      tiles: [...sets[i]].filter((k) => sets.every((s, j) => j === i || !s.has(k)) && Math.hypot(k % cols - cx, Math.floor(k / cols) - cy) > 2.5),
+    }));
+  } else if (map.floodKind === 'flights' && map.mud) {
+    // the shallows, grouped by touching; each group's flight takes in the road tiles within FLOOD.flightSpan of it
+    const mud = []; for (let y = 0; y < map.rows; y++) for (let x = 0; x < cols; x++) if (map.mud[key(x, y)]) mud.push([x, y]);
+    const seen = new Set(), groups = [];
+    for (const [x, y] of mud) {
+      if (seen.has(key(x, y))) continue;
+      const grp = [], todo = [[x, y]]; seen.add(key(x, y));
+      while (todo.length) { const [qx, qy] = todo.pop(); grp.push([qx, qy]); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = qx + dx, ny = qy + dy; if (nx >= 0 && ny >= 0 && nx < cols && ny < map.rows && map.mud[key(nx, ny)] && !seen.has(key(nx, ny))) { seen.add(key(nx, ny)); todo.push([nx, ny]); } } }
+      groups.push(grp);
+    }
+    groups.sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1]);
+    const span = FLOOD.flightSpan;
+    basins = groups.map((grp, i) => {
+      const tiles = new Set();
+      for (const [mx, my] of grp) for (let yy = Math.floor(my - span); yy <= Math.ceil(my + span); yy++) for (let xx = Math.floor(mx - span); xx <= Math.ceil(mx + span); xx++) {
+        if (xx < 0 || yy < 0 || xx >= cols || yy >= map.rows) continue;
+        if (map.tileAt(xx, yy) === T.PATH && Math.hypot(xx - mx, yy - my) <= span) tiles.add(key(xx, yy));
+      }
+      return { id: 'flight' + i, kind: 'flight', road: null, tiles: [...tiles] };
+    });
+  }
+  basins = basins.filter((b) => b.tiles.length);
+  if (basins.length < 2) return none;
+  // a plot floods with the basin it is clearly nearest to
+  const plotBasin = new Map();
+  for (const p of map.plots) {
+    const d = basins.map((b) => b.tiles.reduce((m, k) => Math.min(m, Math.hypot(p.x - (k % cols), p.y - Math.floor(k / cols))), Infinity));
+    const best = Math.min(...d), at = d.indexOf(best);
+    if (best <= FLOOD.reach && d.filter((v) => v - best < 0.5).length === 1) plotBasin.set(p.k, at);
+  }
+  basins.forEach((b, i) => { b.plots = [...plotBasin].filter(([, bi]) => bi === i).map(([k]) => k); });
+  return { basins, plotBasin };
 }
 
 // ---- Chokepoints (v1.70.5, DEC-220) ----
