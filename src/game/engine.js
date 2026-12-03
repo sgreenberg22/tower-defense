@@ -2116,7 +2116,7 @@ export class Game {
         this.emit('impact', { x: e.x, y: e.y, kind: 'ball', splash: 0.9 });
       }
     }
-    if (!o.dot && (o.hero || o.crit || total > e.maxHp * 0.2)) this.emit('hit', { enemy: e, dmg: total, crit: o.crit, hero: o.hero, headshot: o.headshot });
+    if (!o.dot && (o.hero || o.crit || total > e.maxHp * 0.2)) this.emit('hit', { enemy: e, dmg: total, crit: o.crit, hero: o.hero, headshot: o.headshot, type });   // type: for the damage number's glyph (v1.70.2)
     if (e.hp <= 0) this.kill(e, src, o.hero && !o.dmgDealt ? { ...o, dmgDealt: amount } : o);
     return total;
   }
@@ -2373,12 +2373,18 @@ export class Game {
     }
   }
 
+  // Steps every shot and keeps the ones still flying, compacted in place (v1.70.4, DEC-267: no new array each step).
+  // Same order and the same shots as before: a shot fired during the loop is stepped in this pass too, as it always was,
+  // and if the list is swapped out mid-loop the stepped list still becomes the live one.
   updateProjectiles(dt) {
-    const keep = [];
-    for (const p of this.projectiles) {
-      if (this.stepProjectile(p, dt)) keep.push(p);
+    const list = this.projectiles;
+    let w = 0;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (this.stepProjectile(p, dt)) list[w++] = p;
     }
-    this.projectiles = keep;
+    list.length = w;
+    this.projectiles = list;
   }
 
   stepProjectile(p, dt) {
@@ -2439,7 +2445,7 @@ export class Game {
           if (!tgt.dead) this.spellTouch(tgt, p.src);
         }
         if (p.nova) this.arcaneNova(nx, ny, p);
-        this.emit('impact', { x: p.lx, y: p.ly, kind: p.kind });
+        this.emit('impact', { x: p.lx, y: p.ly, kind: p.kind, type: p.type, tower: p.src?.type, poison: !!p.s?.poison, crit: !!p.crit });   // type, tower, poison, crit: for the impact particles only (v1.70.4)
       }
       return false;
     }
@@ -2467,7 +2473,7 @@ export class Game {
       if (p.burn && !p.flaskKind) { e.burn = Math.max(e.burn, p.burn); e.burnT = Math.max(e.burnT, 3); e.burnSrc = p.src === 'hero' ? 'hero' : p.src || 'hero'; }
     }
     if (p.fireField) this.fields.push({ x, y, r: Math.max(0.8, r * 0.8), t: p.fireField, dps: p.dmg * 0.35, src: p.src });
-    this.emit('impact', { x, y, kind: p.kind, splash: r });
+    this.emit('impact', { x, y, kind: p.kind, splash: r, type: p.type, tower: p.src?.type, crit: !!p.crit });
     return n;
   }
 

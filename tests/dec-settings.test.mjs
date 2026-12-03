@@ -39,7 +39,8 @@ test('settings: out-of-range values clamp, wrong types and unknown choices go ba
 test('settings: a v1 save gains every new setting at its default and keeps the ones it had', () => {
   const old = fixture('profile-1.60');
   const p = profileFrom(old);
-  for (const [k, sp] of Object.entries(SETTINGS_SCHEMA)) assert.deepEqual(p.settings[k], k in old.settings ? old.settings[k] : sp.def, k);
+  // (colorblind was true/false until v1.70.2: true is now the 'deuteranopia' palette, see tests/dec-a11y.test.mjs)
+  for (const [k, sp] of Object.entries(SETTINGS_SCHEMA)) assert.deepEqual(p.settings[k], k === 'colorblind' ? (old.settings[k] ? 'deuteranopia' : 'off') : k in old.settings ? old.settings[k] : sp.def, k);
   // a saved Balanced choice survives
   assert.equal(profileFrom({ ...old, settings: { ...old.settings, quality: 'med' } }).settings.quality, 'med');
 });

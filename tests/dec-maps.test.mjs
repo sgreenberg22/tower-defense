@@ -1,5 +1,5 @@
-// v1.70.3 · B08: the December fields (DEC-207..224, DEC-238), the chokepoint metric (DEC-220), the old fields and seeds left
-// untouched, and the profile's forged-code list (save v3 → v4).
+// v1.70.5 · B08: the December fields (DEC-207..224, DEC-238), the chokepoint metric (DEC-220), the old fields and seeds left
+// untouched, and the profile's forged-code list (save v4 → v5).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -131,7 +131,7 @@ test('a December field plays headless: foes walk the roads, the bot holds past w
   assert.ok(g.map.slick.some(Boolean) && buildMap('drowned').mud.some(Boolean) && buildMap('coral').mud.some(Boolean));
 });
 
-test('the old fields and seeded runs are byte-identical to 1.70.1: maps, Daily, weekly setups and waves 1-100', () => {
+test('the old fields and seeded runs are byte-identical to 1.70.1 (and 1.70.4): maps, Daily, weekly setups and waves 1-100', () => {
   // Digests taken from the 1.70.1 code (main before B08) with this same function.
   const mapDigest = (m) => hashStr(JSON.stringify([m.cols, m.rows, [...m.tiles], m.paths, m.plots.map((p) => p.k), m.startPlots, [...m.rally], m.mud ? [...m.mud] : 0, m.slick ? [...m.slick] : 0]));
   const BEFORE = { meadow: 649226537, wilds: 2066032732, twin: 2139163479, cross: 725539042, frontier: 2276033464, coil: 2901794001, bog: 3895113005, spine: 595951523, hive: 2895752698, fork: 2185318826, ravine: 1488014127, hamlet: 1851462259, frostmere: 3623812630, bridge: 848771454, mirror: 2204815085, cinder: 1153334297, harbour: 3546910095, cliffs: 581605978, rivermouth: 2828891977, skerry: 490185846 };
@@ -157,19 +157,19 @@ test('the picker, the Codex and the recap know every December field', () => {
   }
 });
 
-test('save format: profile v3 → v4 adds `forged` (empty for every older save); the list is capped and cleaned', () => withStore((store) => {
-  assert.equal(PROFILE_VERSION, 4);
-  const v3 = fixture('profile-1.70.1');
-  assert.equal(v3.v, 3); assert.ok(!('forged' in v3));
+test('save format: profile v4 → v5 adds `forged` (empty for every older save); the list is capped and cleaned', () => withStore((store) => {
+  assert.equal(PROFILE_VERSION, 5);
+  const v3 = fixture('profile-1.70.4');   // a v4 save, written by the 1.70.4 code (named v3 here for the old fixtures' sake)
+  assert.equal(v3.v, 4); assert.ok(!('forged' in v3));
   const { obj, from } = migrateProfile(v3);
-  assert.equal(from, 3); assert.equal(obj.v, 4); assert.deepEqual(obj.forged, []);
-  assert.deepEqual(obj.settings.keys, v3.settings.keys, 'the 1.70.1 key bindings survive');
+  assert.equal(from, 4); assert.equal(obj.v, 5); assert.deepEqual(obj.forged, []);
+  assert.deepEqual(obj.settings, v3.settings, 'the 1.70.4 settings (keys, palette, text size) survive untouched');
   assert.equal(v3.forged, undefined, 'the input is not changed');
-  for (const name of ['profile-1.60', 'profile-1.66', 'profile-1.69.2', 'profile-1.70.0', 'profile-1.70.1']) {
+  for (const name of ['profile-1.60', 'profile-1.66', 'profile-1.69.2', 'profile-1.70.0', 'profile-1.70.1', 'profile-1.70.4']) {
     const old = fixture(name);
     store.set('bastion.profile.v1', JSON.stringify(old));
     const p = loadProfile({});
-    assert.equal(p.v, 4, name); assert.deepEqual(p.forged, [], name);
+    assert.equal(p.v, 5, name); assert.deepEqual(p.forged, [], name);
     assert.deepEqual(p.best.wave, { ...defaultProfile().best.wave, ...old.best.wave }, name + ': records kept');
     saveProfile(p); assert.deepEqual(loadProfile({}), p, name + ' round-trips');
   }

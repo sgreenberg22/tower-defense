@@ -1,6 +1,7 @@
 // The home-screen diorama: a small living battle that runs on the real engine and renderer.
 // Towers fire, foes from every era march by (the newest ones most often), and tapping a foe fires your own weapon.
 // It never ends and never costs anything: the keep can't fall, gold is endless, nothing is recorded.
+import { motionReduced } from './a11y.js';
 import { Game } from '../game/engine.js';
 import { Renderer } from '../game/render.js';
 import { FX, KILL_FX } from '../game/fx.js';
@@ -65,9 +66,9 @@ export function startDiorama(canvas, profile, { onKill, visit = 0 } = {}) {
 
   const r = new Renderer(canvas);
   r.cosmetics = { castle: profile.equip.castle, trail: profile.equip.trail, towerSkin: profile.equip.skin, hero: profile.equip.hero };
-  r.quality = profile.settings.quality; r.reduced = !!profile.settings.reducedMotion; r.colorblind = !!profile.settings.colorblind;
+  r.quality = profile.settings.quality; r.reduced = motionReduced(profile.settings); r.colorblind = profile.settings.colorblind;
   r.theme = currentTheme(profile);
-  const fx = new FX(); fx.setQuality('low'); fx.reduced = !!profile.settings.reducedMotion; fx.shakeOn = false;
+  const fx = new FX(); fx.setQuality('low'); fx.reduced = motionReduced(profile.settings); fx.shakeOn = false;
   let tapped = 0;
   wireBattle(g, r, fx, profile, { onHeroKill: () => { tapped++; onKill && onKill(tapped); } });
 
@@ -131,7 +132,7 @@ export function startDiorama(canvas, profile, { onKill, visit = 0 } = {}) {
     }
   });
   window.addEventListener('resize', resize);
-  if (profile.settings.reducedMotion) {
+  if (motionReduced(profile.settings)) {
     // One still frame with a few foes on the road.
     for (let i = 0; i < 240; i++) { if (i % 40 === 0) spawn(); while (queue.length) { const q = queue.shift(); g.spawnEnemy(q.type, q.lane); } g.update(1 / 60); }
     r.draw(g, fx, 1 / 60, { placing: null });

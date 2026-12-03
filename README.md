@@ -80,8 +80,10 @@ tools/sim.mjs                 headless balance bot (--json); tools/simrecord.mjs
 src/core/migrate.js           save versions and migration steps (v1.70)
 src/ui/keys.js, cursor.js      the keymap (rebindable) and the keyboard/gamepad plot cursor (v1.70.1)
 src/ui/input.js               gamepads, read from the run loop (v1.70.1); rebind screen in src/ui/rebind.js
-src/game/mapgen.js            the Forge: seeded fields from 8-character share codes, and their checks (v1.70.3)
-src/ui/forge.js               the Forge screen (v1.70.3)
+src/ui/palette.js, a11y.js     colour tokens, patterns and the accessibility settings (v1.70.2)
+src/ui/announce.js, tips.js    screen-reader lines in a run, tooltips for icon-only controls (v1.70.2)
+src/game/mapgen.js            the Forge: seeded fields from 8-character share codes, and their checks (v1.70.5)
+src/ui/forge.js               the Forge screen (v1.70.5)
 docs/MODES.md                 every mode: board, seed rule, validation
 tests/                        unit + balance tests, API smoke test
 docs/DESIGN.md                design doc: systems, formulas, tables, schema, API, risks
@@ -1350,7 +1352,55 @@ Keyboard-only play, your own keys, and gamepads. Touch is unchanged.
 - **Balance**: unchanged (no numbers moved; the engine is untouched).
 - Tests: `tests/dec-input.test.mjs` (keymap, rebinding, the cursor, a keyboard-only run and a controller-only run that clear waves headless, rumble, dialogs), plus the v3 step in `tests/dec-migrate.test.mjs`.
 
-## Levels and the Forge — v1.70.3
+## Accessibility and readability — v1.70.2
+
+Colourblind palettes that never rely on colour alone, a text size, high contrast, reduced motion that reaches every corner, and more for screen readers.
+
+- **Palettes** (`src/ui/palette.js`): the Colorblind setting is now a choice, Off, Deuteranopia, Protanopia or Tritanopia, built on the Okabe-Ito colours. Every meaning-carrying colour in a run (health bars, foe class rings, damage numbers, the wave strip, selection and range rings) is a token of `renderer.pal`, in 2D and 3D. With a colourblind palette on, shapes and patterns carry the meaning too: a dashed ring under flyers, a double ring under armour, a ticked ring under bosses; dotted and striped bands on a health bar below half and below a quarter; a pattern for each status (slow, poison, burn, shred) by its damage type; ✦ ▲ ● on magic, fire and poison damage numbers; cross-hatch, dots and bars on the wave strip. Patterns are tiny tiles made into a `CanvasPattern` once per canvas and colour (`patternFor`), never per frame. Every token reads 3:1 on every biome ground over a black halo (tested). The placement ghost shows ✓ or ✕ as well as its colour.
+- **Text size** (Normal, Large, Larger): every rem font size is multiplied by `--text-scale`, so text grows and the layout does not (Interface size still scales everything). In a run the ability row grows and the Keep/Wall bars move to the gold line instead of clipping.
+- **High contrast**: white text, solid black panels with light outlines, no faded disabled buttons.
+- **Reduced motion** (`motionReduced()` in `src/ui/a11y.js`): the setting or the device's `prefers-reduced-motion`, asked by every animation in JS. 3D: no camera shake and a quarter of the particles (`qualityCaps().cameraShake`, `particleScale`, `dayNight` for B10).
+- **Hints**: Off, Some (only the marks on the field: road arrows, upgrade arrows) or All (as before). `hintOn(settings, 'field'|'tip')` is the one check for every hint, December's included.
+- **Damage number size**: Small, Medium, Large.
+- **Screen readers**: the Keep and Wall bars are meters with their numbers, gold and wave are named, the quick-build menu says each price and whether you can pay, the tower card is a named region. A polite live region (`#sr-alerts`, `src/ui/announce.js`) reads the keep at 75, 50 and 25 percent and each boss's arrival, at most one line every 3 seconds.
+- **Tooltips** (`src/ui/tips.js`): an icon-only control (❚❚, ⟲, ✕, 🔇, a tower with its price) shows its name when the keyboard reaches it, on a half-second press on touch (the press then does nothing else), or on a tap for marked counters like gold.
+- **Focus rings**: every button, tab, card and focusable element shows a gold ring with a dark edge for the keyboard.
+- **Photosensitivity** (`FlashGuard` in `src/game/fx.js`): at most three big flashes in any second — large flashes, the red edge pulse on a breach and the 3D lightning flare.
+- **Saves**: profile v3→v4 turns `settings.colorblind` from true/false into a palette id (true → `deuteranopia`); `textSize`, `highContrast`, `hints` and `dmgSize` arrive with their defaults. Fixture `tests/fixtures/profile-1.70.1.json`.
+- **Balance**: unchanged (no numbers moved; the engine's `hit` event now also says the damage type, for the glyph).
+- Tests: `tests/dec-a11y.test.mjs`, the new names in `tests/a11y.test.mjs`, the v4 step in `tests/dec-migrate.test.mjs`.
+
+### Accessibility options (Settings › Accessibility)
+
+| Option | Choices | Default |
+|---|---|---|
+| Colorblind palette | Off, Deuteranopia, Protanopia, Tritanopia | Off (a save that had it on: Deuteranopia) |
+| Text size | Normal, Large, Larger | Normal |
+| High contrast | on / off | off |
+| Reduced motion | on / off | off, or on when the device asks for less motion (first run) |
+| Hints | Off, Some, All | All |
+| Damage number size | Small, Medium, Large | Medium |
+| Large controls | on / off | off |
+| Screen shake | on / off | on |
+
+Elsewhere: Interface size (Display), Damage numbers (Display), Vibration and your own keys (Controls), a gamepad (any time).
+
+## Graphics — v1.70.4
+
+Impact particles, damage stages for the keep, the palisade and the towers, and a 3D day/night cycle, all visual only and all behind the Graphics setting and Reduced motion.
+
+- **Impact particles** (`src/game/fx.js`): `fx.impact(x, y, kind, power)` throws a few small particles by damage type: physical sparks (streaks), fire embers, magic motes (diamonds), frost shards (triangles), poison drops. `impactKind({ type, tower, poison })` picks the kind from the engine's `impact` event (which now also carries the shot's `type`, source `tower`, `poison` and `crit`). Colours come from `renderer.pal.dmg` (set as `fx.pal`), the shape carries the type too, and High contrast (`renderer.highContrast`) draws each under a dark halo. The 2D renderer batches them: one path per shape, colour and fade step. Muzzle flashes for Gatling, Cannon and Artillery (`fx.muzzle`), scorch marks under shell bursts (`fx.scorch`, at most 40, cleared each wave).
+- **Budgets and pooling** (DEC-267/283): particles, impact particles, floating text, rings and muzzle flashes live in pooled lists compacted in place, with free lists; nothing is allocated in a steady frame. Caps per Graphics step: `IMPACT_CAP` (Light 60, Balanced 140, Full 180) inside `PART_CAP` (Light 140 in all, as in 1.70.2). The engine's projectile list is compacted in place too, with the same order (a test runs the old loop side by side). 3D pools (`Fx3D`) age and drop particles in place.
+- **Impact effects setting** (`impactFx` in `SETTINGS_SCHEMA`): Auto (on with Balanced and Full, off with Light), On, Off.
+- **Damage stages** (`src/game/damage-stages.js`): `castleStage(hp, maxHp)` is 0–3 at 75/50/25%; `CASTLE_LOOK` says what each shows (cracks, a fallen merlon, rubble, smoke and ember rates, fire). The 2D keep (`drawCastleDamage` in `src/game/castle-art.js`) and the 3D keep (`buildCastleDamage`/`tickCastle` in `src/game/models3d.js`, built once and shown by stage) use the same thresholds; so does the palisade. Towers: `towerStage` (50/25%) and `towerLook` (soot, then a lean). Flames hold still under Reduced motion; glows are cached sprites.
+- **Day and night in 3D** (`src/game/daynight.js`): `hourForWave` moves the sun an eighth of a day per wave (early morning, noon by wave 3, dusk at 6, night at 7–8, dawn as 9 begins); `sampleDay(t)` gives multipliers on the biome's own light, the sun colour and height, a fog tint and a night factor, with floors so the night stays readable; `DayClock` eases forwards over about 7 s when a wave starts. `Renderer3D.dayNight` applies it only with `caps.dayNight` (Full, no Reduced motion) and never in Night Siege, and restores the biome light when switched off. At night, with `caps.decExtras`, `fx3.torches` lights a flame and a warm ground glow on every tower and at the gate (two instanced draws, no real lights). Nothing in the engine reads any of it.
+- **3D impacts**: `fx3.impact(x, y, kind, power)` from the same pools as explosions, only with `caps.decExtras`. `DEC_FLAGS.extras3d` is on from this version (Full only, never with Reduced motion or low-power mode).
+- **Reduced motion**: a third of the impact particles and slower, no muzzle flashes, still flames, no day/night sweep, and a hit gives a foe a still outline instead of the brightening flash.
+- **Frame-time probe** (`npm run fps -- --quality low|med|high [--root dir] [--impacts auto|on|off] [--json]`, `tools/fps.mjs`): headless Chrome at 390x844, CPU slowed 4x, a busy wave; prints average and 95th-percentile frame and work times. `--root` measures another checkout for before/after numbers. 2D only (no WebGL headless).
+- **Balance**: unchanged (sim avg 48.5 before and after, `docs/sim/RESULTS.md`).
+- Tests: `tests/dec-gfx.test.mjs` (stages, headless draw paths, pools and budgets, the day/night curve and pass, 3D stages and pools in Node, and a seeded run with every effect attached giving identical results).
+
+## Levels and the Forge — v1.70.5
 
 Ten hand-made fields and a seeded field generator with share codes. Nothing changes on the old maps or for any seeded or ranked run.
 
@@ -1359,7 +1409,7 @@ Ten hand-made fields and a seeded field generator with share codes. Nothing chan
 - **Chokepoints** (`chokepoints(map)` in `src/game/maps.js`): road tiles every route walks, clustered by kind (`merge`, `split`, `cross`, `neck`, `fold`), with the number of plots that reach each. Tests and the generator use it.
 - **The Forge** (`src/game/mapgen.js`, `src/ui/forge.js`): a code from `shortCode` is a 32-bit number; `Rng(n).fork('map:k')` drafts a layout in one of five styles (serpent, switchbacks, merge, fork, bridge), dresses it with hills, rocks, ponds and sometimes mud or slick road, and `forgeCheck` tests it (keep reachable, no road touching itself or running beside another, road length 26–52 tiles (20+ with two roads), flyers at least 10 tiles out, 12–18 plots, at least 4 hills and a chokepoint, difficulty score at most 3.9). The first draft that passes is the field, so a code always gives the same one; typed codes forgive case, spaces, I/L and O. The preview rings the best chokepoint and shows a 1–5 star score (Gentle to Brutal, cut at the quintiles of 1,000 codes). `?map=CODE` opens the Forge on a field, offline too; challenge links carry the code. The player's forged codes live in `profile.forged` (newest first, at most 12, with the best wave).
 - **Unranked**: forged runs use mode `forge` (local, its own save slot, Realm only). `POST runs` refuses map `forge` in any other mode and mode `forge` on any other map (`generatedRunReason`), before any board is touched.
-- **Saves**: profile v3→v4 adds `forged` (empty for every older save, junk dropped); fixture `tests/fixtures/profile-1.70.1.json`.
-- **Balance** (`docs/sim/RESULTS.md`, DEC-222 and DEC-233): median wave at keep 0 / keep 2: Meadow 48 / 58.5; Switchback Pass 49.5 / 61, Hourglass 49.5 / 58.5, The Crucible 49 / 62.5, Cloudbridge 48.5 / 59, Drowned Plaza 48 / 60, Gearworks 48 / 60, Shepherd's Ring 48 / 52, Coral Stairs 50 / 62, Windspire 51.5 / 56.5, Floating Steps 48 / 62.5: all within 20% of Meadow. 50 forged fields: average wave 45.6 (Meadow over the same 50 run seeds: 45.3); the layout explains little of the spread, the wave seed most of it. The old maps and every seeded run are byte-identical to 1.70.1 (a test checks map, wave and Daily-run digests).
-- Tests: `tests/dec-maps.test.mjs` (the ten fields in both orientations, chokepoints, no reskins, unchanged seeds, the v4 save step) and `tests/dec-mapgen.test.mjs` (1,000 codes, code round trips, no Math.random, the difficulty score, the server refusing forged maps on ranked paths).
+- **Saves**: profile v4→v5 adds `forged` (empty for every older save, junk dropped); fixture `tests/fixtures/profile-1.70.4.json`.
+- **Balance** (`docs/sim/RESULTS.md`, DEC-222 and DEC-233): median wave at keep 0 / keep 2: Meadow 48 / 58.5; Switchback Pass 49.5 / 61, Hourglass 49.5 / 58.5, The Crucible 49 / 62.5, Cloudbridge 48.5 / 59, Drowned Plaza 48 / 60, Gearworks 48 / 60, Shepherd's Ring 48 / 52, Coral Stairs 50 / 62, Windspire 51.5 / 56.5, Floating Steps 48 / 62.5: all within 20% of Meadow. 50 forged fields: average wave 45.6 (Meadow over the same 50 run seeds: 45.3); the layout explains little of the spread, the wave seed most of it. The old maps and every seeded run are byte-identical to 1.70.4 (a test checks map, wave and Daily-run digests).
+- Tests: `tests/dec-maps.test.mjs` (the ten fields in both orientations, chokepoints, no reskins, unchanged seeds, the v5 save step) and `tests/dec-mapgen.test.mjs` (1,000 codes, code round trips, no Math.random, the difficulty score, the server refusing forged maps on ranked paths).
 

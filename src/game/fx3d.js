@@ -3,7 +3,14 @@
 // flash of light. Everything is pooled in a few instanced meshes, so a big wave costs a handful of draw calls.
 // The simulation never knows: render3d.js feeds this from the game state and from the play screen's impact events.
 
+import { FlashGuard } from './fx.js';
+
 const TAU = Math.PI * 2;
+// v1.70.4: impact particle sizes (shared functions, not one made per particle) and the classic palette's damage tints.
+const SZ = { spark: (k) => 0.028 * (1 - k), ember: (k) => 0.035 * (1 - k), mote: (k) => 0.032 * (1 - k * 0.7), shard: (k) => 0.05 * Math.min(1, k * 8) * (k > 0.6 ? (1 - k) / 0.4 : 1), drop: (k) => 0.03 * (1 - k * 0.5) };
+const IMPACT_TINT = { physical: '#ffdcd6', magic: '#e6d0ff', fire: '#ffc08a', poison: '#c9f29a' };
+// The n-th new particle (1, 2, 3…) of a pool is kept at this scale: 1 keeps all, 0.25 keeps every 4th (DEC-071).
+export function keepParticle(n, scale = 1) { return scale >= 1 || n % Math.max(1, Math.round(1 / Math.max(0.01, scale))) === 0; }
 
 // One pool of instanced particles. Each particle: position, velocity, life, size curve and colour curve.
 class Pool {
@@ -15,12 +22,19 @@ class Pool {
     this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.v = new THREE.Vector3(); this.s = new THREE.Vector3(); this.c = new THREE.Color(); this.c2 = new THREE.Color();
     this.mesh.setColorAt(0, this.c.set('#ffffff'));
   }
-  add(p) { if (this.list.length >= this.cap) this.list.shift(); p.t = 0; this.list.push(p); return p; }
+  // `owner.particleScale` below 1 (Reduced motion) keeps only that share of a particle pool's new particles: 0.25 → every 4th.
+  add(p) {
+    if (this.sparse && !keepParticle((this.n = (this.n || 0) + 1), this.owner.particleScale)) return p;
+    if (this.list.length >= this.cap) this.list.shift(); p.t = 0; this.list.push(p); return p;
+  }
   update(dt) {
     const { m4, q, e, v, s, c, c2 } = this;
     let n = 0;
-    this.list = this.list.filter((p) => (p.t += dt) < p.life);
-    for (const p of this.list) {
+    const L = this.list;   // age and drop the dead in place (v1.70.4, DEC-267: no new array every frame)
+    let w = 0;
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if ((p.t += dt) < p.life) L[w++] = p; }
+    L.length = w;
+    for (const p of L) {
       const k = p.t / p.life;
       if (p.vx !== undefined) {
         p.vy -= (p.g || 0) * dt;
@@ -44,7 +58,7 @@ class Pool {
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
-  clear() { this.list = []; this.mesh.count = 0; }
+  clear() { this.list.length = 0; this.mesh.count = 0; }
 }
 
 export class Fx3D {
@@ -59,7 +73,7 @@ export class Fx3D {
     this.debris = new Pool(THREE, new THREE.BoxGeometry(1, 1, 1), lamb(), 220);
     this.spark = new Pool(THREE, new THREE.OctahedronGeometry(1, 0), add(), 200);
     this.ring = new Pool(THREE, new THREE.RingGeometry(0.8, 1, 28).rotateX(-Math.PI / 2), add({ side: THREE.DoubleSide }), 40);
-    this.scorch = new Pool(THREE, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: kit.tex('blob'), transparent: true, depthWrite: false, opacity: 0.9 }), 60);
+    this.scorch = new Pool(THREE, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: kit.tex('blob'), transparent: true, depthWrite: false, opacity: 0.9 }), 40);   // at most 40 scorch marks (DEC-280)
     this.scorch.mesh.renderOrder = 2;
     this.smoke.mesh.castShadow = false; this.debris.mesh.castShadow = true;
     // projectiles
@@ -95,6 +109,10 @@ export class Fx3D {
     for (const p of [this.meteors, this.arrows, this.spikes, this.shells, this.rubble]) p.mesh.castShadow = true;
     this.group.add(this.dome);
     for (const p of [this.scorch, this.ring, this.smoke, this.debris, this.fire, this.spark, this.balls, this.rocks, this.bolts, this.meteors, this.shells, this.rubble, this.notes, this.arrows, this.spikes, this.shards, this.glows, this.bolt, this.motes, this.thin]) this.group.add(p.mesh);
+    // Particle pools thin out under Reduced motion (DEC-071); projectiles, arrows and markers never do.
+    this.particleScale = 1;
+    this.flashGuard = new FlashGuard();
+    for (const p of [this.fire, this.smoke, this.debris, this.spark, this.motes, this.notes, this.rubble]) { p.sparse = true; p.owner = this; }
     this.seen = new WeakSet();
     // one light for every flash (always in the scene so materials never need recompiling)
     this.light = new THREE.PointLight('#ffb35a', 0, 6, 1.6); this.light.position.set(0, -10, 0); this.group.add(this.light);
@@ -208,6 +226,43 @@ export class Fx3D {
     for (let i = 0; i < 5; i++) this.smoke.add({ x: x + dx * 0.45, y, z: z + dz * 0.45, vx: dx * (0.5 + Math.random()), vy: 0.3 + Math.random() * 0.3, vz: dz * (0.5 + Math.random()), drag: 2.5, life: 0.8, size: (k) => 0.06 + 0.16 * k, c0: '#d8d4cc', c1: '#f0f0f0' });
     if (kind === 'ball') this.fire.add({ x: x + dx * 0.5, y, z: z + dz * 0.5, life: 0.12, size: (k) => 0.14 * (1 - k * 0.5), c0: '#fff2b0', c1: '#ff8a2a' });
   }
+  // ---------- v1.70.4 (B10) ----------
+  // Impact particles where a shot lands (DEC-266), by damage type, from the pooled instanced meshes: physical sparks,
+  // fire embers, magic motes, frost shards, poison drops. Full graphics only (the play screen checks caps.decExtras), and
+  // the particle pools keep only a quarter of them under Reduced motion. Colours from the palette (this.pal.dmg).
+  impact(x, y, kind = 'physical', power = 1) {
+    const rnd = Math.random, z = y, P = this.pal?.dmg || IMPACT_TINT, n = Math.min(7, Math.round(4 * Math.min(1.8, power)));
+    const h = 0.32;
+    if (kind === 'fire') for (let i = 0; i < n; i++) { const a = rnd() * TAU; this.fire.add({ x, y: h, z, vx: Math.cos(a) * 0.5, vy: 0.9 + rnd() * 0.8, vz: Math.sin(a) * 0.5, drag: 2, life: 0.4 + rnd() * 0.2, size: SZ.ember, c0: P.fire, c1: '#a02a08' }); }
+    else if (kind === 'magic') for (let i = 0; i < n; i++) { const a = rnd() * TAU; this.motes.add({ x, y: h, z, vx: Math.cos(a) * 1.1, vy: 0.3 + rnd() * 0.6, vz: Math.sin(a) * 1.1, drag: 3, life: 0.35 + rnd() * 0.15, size: SZ.mote, c0: '#ffffff', c1: P.magic }); }
+    else if (kind === 'frost') for (let i = 0; i < n; i++) { if (!keepParticle((this.sn = (this.sn || 0) + 1), this.particleScale)) continue; const a = rnd() * TAU; this.shards.add({ x: x + Math.cos(a) * 0.12, y: 0.05, z: z + Math.sin(a) * 0.12, life: 0.45, size: SZ.shard, sy: 2, rx: (rnd() - 0.5) * 0.8, rz: (rnd() - 0.5) * 0.8, ry: rnd() * TAU, c0: '#d8f2ff' }); }
+    else if (kind === 'poison') for (let i = 0; i < n; i++) { const a = rnd() * TAU; this.motes.add({ x, y: h, z, vx: Math.cos(a) * 0.6, vy: 0.6 + rnd() * 0.5, vz: Math.sin(a) * 0.6, g: 5, life: 0.4, size: SZ.drop, c0: P.poison, c1: '#3f7a2a' }); }
+    else for (let i = 0; i < n; i++) { const a = rnd() * TAU, sp = 1.6 + rnd() * 1.8; this.spark.add({ x, y: h, z, vx: Math.cos(a) * sp, vy: 0.6 + rnd() * 1.4, vz: Math.sin(a) * sp, g: 8, life: 0.2 + rnd() * 0.12, size: SZ.spark, c0: '#fff6d0', c1: P.physical }); }
+  }
+  clearScorch() { this.scorch.clear(); }   // a new wave clears the scorch marks (DEC-280)
+
+  // Torches at night (DEC-263): a small flame on every tower and a warm pool of light on the ground under it, faded in
+  // with the night. Two instanced draws however many towers; no real lights (they would cost every material). Full only.
+  torches(list, night, T, still) {
+    if (!this.tFlame) {
+      const THREE = this.T, add = (o = {}) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...o });
+      this.tFlame = new Pool(THREE, new THREE.OctahedronGeometry(1, 0), add(), 64);
+      this.tGlow = new Pool(THREE, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), add({ map: this.kit.tex('glow') }), 64);
+      this.tGlow.mesh.renderOrder = 2;
+      this.group.add(this.tFlame.mesh, this.tGlow.mesh);
+    }
+    const F = this.tFlame, G = this.tGlow, k = Math.max(0, Math.min(1, night)), m = Math.min(list.length, F.cap);
+    for (let i = 0; i < m; i++) {
+      const o = list[i], fl = still ? 1 : 1 + 0.12 * Math.sin(T * 9 + i * 1.7);
+      F.m4.compose(F.v.set(o.x, o.y, o.z), F.q.identity(), F.s.set(0.05 * fl, 0.09 * fl, 0.05 * fl)); F.mesh.setMatrixAt(i, F.m4); F.mesh.setColorAt(i, F.c.set('#ffb048').multiplyScalar(k));
+      const r = (o.r || 1.1) * (still ? 1 : 1 + 0.03 * Math.sin(T * 7 + i));
+      G.m4.compose(G.v.set(o.x, 0.03, o.z), G.q.identity(), G.s.set(r * 2, 1, r * 2)); G.mesh.setMatrixAt(i, G.m4); G.mesh.setColorAt(i, G.c.set('#ff9a40').multiplyScalar(k * 0.55));
+    }
+    F.mesh.count = G.mesh.count = k > 0.02 ? m : 0;
+    for (const P of [F, G]) { P.mesh.instanceMatrix.needsUpdate = true; if (P.mesh.instanceColor) P.mesh.instanceColor.needsUpdate = true; }
+  }
+  torchesOff() { if (this.tFlame) this.tFlame.mesh.count = this.tGlow.mesh.count = 0; }
+
   // A puff of dust when a foe falls, in its own colour.
   dust(x, y, col = '#b8a88a', air = false) {
     for (let i = 0; i < 6; i++) {
@@ -350,6 +405,7 @@ export class Fx3D {
     for (let i = 0; i < 10; i++) { const a = Math.random() * TAU, sp = 1.5 + Math.random() * 2.5; this.spark.add({ x, y: 0.1, z: y, vx: Math.cos(a) * sp, vy: 1 + Math.random() * 2.5, vz: Math.sin(a) * sp, g: 7, life: 0.35, size: (k) => 0.03 * (1 - k), c0: '#ffffff', c1: '#6aa0ff' }); }
     this.ring.add({ x, y: 0.05, z: y, life: 0.3, size: (k) => (big ? 0.9 : 0.6) * (0.3 + k), c0: '#9ab8ff', c1: '#2040a0', fade: 1 });
     this.scorch.add({ x, y: 0.02, z: y, life: 3, size: (k) => (big ? 0.9 : 0.6) * (k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1), c0: '#ffffff' });
+    if (!this.flashGuard.allow(performance.now() / 1000)) return;   // the flare of light: at most three a second (DEC-082)
     this.light.color.set('#a8c4ff'); this.light.position.set(x, 1.5, y); this.light.intensity = big ? 3 : 2; this.light.distance = 6; this.lightT = 0.15;
     setTimeout(() => this.light.color.set('#ffb35a'), 160);
   }

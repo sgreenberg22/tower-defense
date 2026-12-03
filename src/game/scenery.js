@@ -359,7 +359,7 @@ export function paintLandings(g, m, ts, B, bi) {
   }
 }
 
-// ---------- December fields (v1.70.3): each map's own scenery ----------
+// ---------- December fields (v1.70.5): each map's own scenery ----------
 // `m.decor` names the field's look: sky islands over an open void, a foundry with slag pools, a sunken city, a coral reef,
 // an alpine pass, a desert and a sheep pasture. Painted once into the background cache like everything above, so a field's
 // scenery costs nothing per frame. A tile of water is the void, the slag or the sea depending on the field.

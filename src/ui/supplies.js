@@ -1,4 +1,5 @@
 // The Daily Supplies chest: a seven-day track, a chest that shakes, pops open and showers coins, and a Renown count-up.
+import { motionReduced } from './a11y.js';
 import { h, fmt, modal } from './dom.js';
 import { audio } from '../game/audio.js';
 import { buzz } from './haptics.js';
@@ -35,7 +36,7 @@ export function chestSvg(kind = 'wood', size = 120) {
   </g></svg>`;
 }
 
-const reduced = (p) => !!p.settings.reducedMotion || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const reduced = (p) => motionReduced(p.settings);
 
 // Counts a number up on screen, easing out, so a reward lands with a little weight.
 export function countUp(el, to, ms = 900, prefix = '') {

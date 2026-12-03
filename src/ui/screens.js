@@ -1,4 +1,5 @@
 // Menu screens. Each function renders into #screen.
+import { motionReduced } from './a11y.js';
 import { seasonSummary } from './season.js';
 import { CHAMP_CLASSES } from '../game/champion.js';
 import { warriorScreen } from './warrior.js';
@@ -134,7 +135,7 @@ export function setupScreen(app, pre = {}) {
         h('b', {}, m.name), h('span', { class: 'muted' }, unlocked ? m.desc : '🔒 ' + m.unlock.label), unlocked && m.choke ? h('small', { class: 'map-choke' }, t('map.choke', { text: m.choke })) : null, unlocked ? h('small', { class: 'muted map-note' }, mapNotes(id)) : null,
         h('span', { class: 'best' }, unlocked ? `Best wave ${p.best.wave[id] || 0}` : ''));
     });
-    // v1.70.3: the Forge sits at the end of the rail, a field from a share code
+    // v1.70.5: the Forge sits at the end of the rail, a field from a share code
     cards.push(h('button', { class: 'plaque map-card forge-entry', onclick: () => app.showForge() },
       mapThumb('forge', p.forged?.[0]?.code || 'forge-preview', 300), h('b', {}, '⚒ ' + t('forge.card')), h('span', { class: 'muted' }, t('forge.cardSub')), h('small', { class: 'muted map-note' }, t('forge.unranked'))));
     const lockedLine = (n, what) => n ? h('button', { class: 'opt locked-more', onclick: () => app.showKeep() }, h('span', { class: 'box' }, '🔒'), h('span', {}, h('b', {}, `${n} more ${what}`), h('small', {}, 'Unlock them with Renown in The Keep')), h('span', { class: 'chev' }, '›')) : null;
@@ -363,7 +364,7 @@ export function summaryScreen(app, run, result) {
   ));
   // The headline counts up, and a record lands with a stamp and a buzz.
   const big = screen().querySelector('.summary-head .big'), m = big && /^Wave (\d+)$/.exec(big.textContent);
-  if (m && !p.settings.reducedMotion) countUp(big, Number(m[1]), 800, 'Wave ');
+  if (m && !motionReduced(p.settings)) countUp(big, Number(m[1]), 800, 'Wave ');
   if (recs.length) buzz('record');
   return onlineBox;
 }
@@ -630,6 +631,7 @@ function drawHistory(cv, hist) {
 
 // ---------- SETTINGS ----------
 // Settings (v1.70, DEC-013/014): five tabs. The tab strip is a real tablist: tap a tab, or use the arrow keys, Home and End.
+const CB_OPTS = ['off', 'deuteranopia', 'protanopia', 'tritanopia'];
 export const SETTINGS_TABS = [['sound', 'Sound'], ['display', 'Display'], ['controls', 'Controls'], ['access', 'Accessibility'], ['account', 'Account']];
 export function settingsModal(app, inGame, first = app.settingsTab || 'sound') {
   const p = app.profile, s = p.settings;
@@ -647,6 +649,7 @@ export function settingsModal(app, inGame, first = app.settingsTab || 'sound') {
     sound: () => [slider('Master volume', 'master'), slider('Effects', 'sfx'), slider('Music', 'music'), toggle('Mute everything', 'muted')],
     display: () => [
       seg('Graphics', 'quality', QUALITY_STEPS, QUALITY_HINT),
+      seg(t('gfx.impacts'), 'impactFx', ['auto', 'on', 'off'].map((v) => [v, t('gfx.impacts.' + v)]), Object.fromEntries(['auto', 'on', 'off'].map((v) => [v, t('gfx.impacts.' + v + '.hint')]))),   // v1.70.4 (DEC-284)
       seg('Damage numbers', 'dmgNumbers', [['off', 'Off'], ['hero', 'Yours + crits'], ['all', 'All']]),
       h('label', { class: 'field' }, 'Interface size', h('input', { type: 'range', min: 0.85, max: 1.3, step: 0.05, value: s.uiScale, oninput: (e) => { s.uiScale = Number(e.target.value); app.applySettings(); } })),
       h('div', { class: 'field' }, h('b', {}, 'Realm theme'), h('div', { class: 'row' }, h('span', { class: 'muted' }, themeLabel(p)), h('span', { class: 'spacer' }),
@@ -659,9 +662,14 @@ export function settingsModal(app, inGame, first = app.settingsTab || 'sound') {
       h('p', { class: 'muted small-print' }, t('settings.keys')),
       (keysUi = keyBindingsSection(app)),
     ],
+    // v1.70.2 (B03): Colorblind is a choice of palette; Text size, High contrast, Hints and Damage number size are new.
     access: () => [
-      toggle('Reduced motion', 'reducedMotion', 'Fewer particles and animations'),
-      toggle('Colorblind palette', 'colorblind', 'Blue/orange health and status colors'),
+      seg(t('a11y.colorblind'), 'colorblind', CB_OPTS.map((v) => [v, t('a11y.cb.' + v)]), Object.fromEntries(CB_OPTS.map((v) => [v, t('a11y.cb.' + v + '.hint')]))),
+      seg(t('a11y.textSize'), 'textSize', ['normal', 'large', 'larger'].map((v) => [v, t('a11y.text.' + v)]), { normal: t('a11y.textSize.hint'), large: t('a11y.textSize.hint'), larger: t('a11y.textSize.hint') }),
+      toggle(t('a11y.contrast'), 'highContrast', t('a11y.contrast.desc')),
+      toggle('Reduced motion', 'reducedMotion', t('a11y.motion.desc')),
+      seg(t('a11y.hints'), 'hints', ['off', 'some', 'all'].map((v) => [v, t('a11y.hints.' + v)]), Object.fromEntries(['off', 'some', 'all'].map((v) => [v, t('a11y.hints.' + v + '.hint')]))),
+      seg(t('a11y.dmgSize'), 'dmgSize', ['small', 'medium', 'large'].map((v) => [v, t('a11y.dmg.' + v)])),
       toggle('Large controls', 'bigControls', 'Makes the buttons in a run at least 44 pixels. The board gets a little less room.'),
       toggle('Screen shake', 'shake'),
     ],

@@ -1,4 +1,4 @@
-// The Forge screen (v1.70.3, DEC-228..231): type a share code or roll one, see the field, play it. Works offline: a code is
+// The Forge screen (v1.70.5, DEC-228..231): type a share code or roll one, see the field, play it. Works offline: a code is
 // drafted on this device (src/game/mapgen.js), nothing is fetched. Touch: every control is a button or a text field.
 // Keyboard: Tab moves through the controls, Enter in the code field opens the code, R rolls a new field, Enter on
 // "Play" starts it (and the B02 keymap takes over in the run).
@@ -10,6 +10,7 @@ import { forgeField, rollCode, prettyCode } from '../game/mapgen.js';
 import { parseShortCode } from '../core/rng.js';
 import { buildMap, chokepoints, MAPS } from '../game/maps.js';
 import { saveProfile, rememberForge } from '../meta/profile.js';
+import { paletteFor, HALO } from './palette.js';
 
 const screen = () => document.getElementById('screen');
 
@@ -21,15 +22,16 @@ export function readCode(text) {
 // The link that opens the Forge on a code (DEC-230). Works offline from the cached shell.
 export const forgeLink = (code, loc = globalThis.location) => `${loc.origin}${loc.pathname}?map=${code}`;
 
-// The field's thumbnail with its best chokepoint ringed in gold (what "Hold here" means at a glance).
-export function forgePreview(code, w = 340) {
+// The field's thumbnail with its best chokepoint ringed (what "Hold here" means at a glance): the palette's selection colour
+// over a black halo, so it reads in every colourblind palette and on every ground.
+export function forgePreview(code, w = 340, pal = paletteFor('off')) {
   const cv = mapThumb('forge', code, w);
   const map = buildMap('forge', code, false), top = chokepoints(map)[0];
   if (top) {
     const ts = w / 16, c = cv.getContext('2d');
-    c.save(); c.lineWidth = Math.max(2, ts * 0.14); c.strokeStyle = '#1e2433';
+    c.save(); c.lineWidth = Math.max(2, ts * 0.16); c.strokeStyle = HALO;
     c.beginPath(); c.arc((top.x + 0.5) * ts, (top.y + 0.5) * ts, ts * 0.78, 0, Math.PI * 2); c.stroke();
-    c.lineWidth = Math.max(1.5, ts * 0.09); c.strokeStyle = '#ffd34a';
+    c.lineWidth = Math.max(1.5, ts * 0.09); c.strokeStyle = pal.select;
     c.beginPath(); c.arc((top.x + 0.5) * ts, (top.y + 0.5) * ts, ts * 0.78, 0, Math.PI * 2); c.stroke();
     c.restore();
   }
@@ -71,7 +73,7 @@ export function forgeScreen(app, code = null) {
     const input = h('input', { type: 'text', value: typed ?? prettyCode(st.code), maxlength: '11', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': t('forge.code'), 'aria-invalid': st.err ? 'true' : null, 'aria-describedby': 'forge-err', class: 'forge-input',
       onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); open(e.target.value); } e.stopPropagation(); } });
     const recent = (p.forged || []).filter((e) => e.code !== st.code).slice(0, 6);
-    const thumb = forgePreview(st.code, 340);
+    const thumb = forgePreview(st.code, 340, paletteFor(p.settings.colorblind));
     thumb.setAttribute('role', 'img');
     thumb.setAttribute('aria-label', t('forge.preview', { code: prettyCode(st.code), roads: `${r.routes} road${r.routes === 1 ? '' : 's'}`, len: r.minLen, plots: r.plots, diff: r.difficulty, choke: r.top ? t('choke.' + r.top.kind) : '—' }));
     wrap.replaceChildren(

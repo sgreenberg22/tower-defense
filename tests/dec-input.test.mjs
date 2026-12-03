@@ -120,7 +120,7 @@ test('DEC-032: rebinds persist in settings.keys across save and load', () => wit
 }));
 
 test('save format: profile v2 → v3 adds settings.keys; the 1.70.0 and older fixtures load with the default keys', () => withStore((store) => {
-  assert.ok(PROFILE_VERSION >= 3, 'v3 added the keys; later steps (v1.70.3: forged codes) build on it');
+  assert.ok(PROFILE_VERSION >= 3, 'v3 is where the keys arrived (v1.70.2 moved on to v4)');
   const v2 = fixture('profile-1.70.0');
   assert.equal(v2.v, 2); assert.ok(!('keys' in v2.settings));
   const { obj, from } = migrateProfile(v2);

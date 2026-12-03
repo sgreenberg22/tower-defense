@@ -1,6 +1,6 @@
 {
   "v": 3,
-  "name": "Fixture Finch",
+  "name": "Fixture Heron",
   "created": 1764000000000,
   "renown": 95,
   "keep": {},
@@ -46,6 +46,10 @@
     "heroAutoLook": true,
     "cmdPrio": "tough",
     "warAssist": true,
+    "reducedMotion": true,
+    "colorblind": true,
+    "bigControls": true,
+    "shake": true,
     "keys": {
       "pause": [
         "o"
@@ -53,11 +57,7 @@
       "speed": [
         "g"
       ]
-    },
-    "reducedMotion": false,
-    "colorblind": false,
-    "bigControls": true,
-    "shake": true
+    }
   },
   "stats": {
     "runs": 1,
@@ -108,8 +108,7 @@
   },
   "best": {
     "wave": {
-      "meadow": 8,
-      "hamlet": 21
+      "meadow": 8
     },
     "score": {
       "meadow": 2544

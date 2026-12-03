@@ -55,6 +55,7 @@ export const SETTINGS_SCHEMA = {
   uiScale: { type: 'num', def: 1, min: 0.85, max: 1.3 },
   theme: { type: 'str', def: 'auto', max: 40 },
   view3d: { type: 'num', def: 0, min: 0, max: 8, int: true },               // 0 = classic, then the 3D camera angles
+  impactFx: { type: 'enum', def: 'auto', values: ['auto', 'on', 'off'] },     // v1.70.4 (DEC-284): impact particles; auto = on at Balanced and Full, off on Light
   // Controls
   stickyBuild: { type: 'bool', def: false },
   haptics: { type: 'bool', def: true },
@@ -69,9 +70,13 @@ export const SETTINGS_SCHEMA = {
   keys: { type: 'keys', def: {} },   // v1.70.1 (DEC-032): the player's own key bindings, only the changed actions (src/ui/keys.js)
   // Accessibility
   reducedMotion: { type: 'bool', def: false },
-  colorblind: { type: 'bool', def: false },
+  colorblind: { type: 'enum', def: 'off', values: ['off', 'deuteranopia', 'protanopia', 'tritanopia'] },   // v1.70.2 (DEC-064): was true/false; migration maps true → deuteranopia
   bigControls: { type: 'bool', def: false },
   shake: { type: 'bool', def: true },
+  textSize: { type: 'enum', def: 'normal', values: ['normal', 'large', 'larger'] },   // v1.70.2 (DEC-067): text only, separate from uiScale
+  highContrast: { type: 'bool', def: false },                                       // v1.70.2 (DEC-068)
+  hints: { type: 'enum', def: 'all', values: ['off', 'some', 'all'] },               // v1.70.2 (DEC-091): shared by every hint
+  dmgSize: { type: 'enum', def: 'medium', values: ['small', 'medium', 'large'] },    // v1.70.2 (DEC-080): floating damage numbers
 };
 export function clampSetting(spec, v) {
   switch (spec.type) {
@@ -103,11 +108,11 @@ export function defaultProfile() {
     stats: blankStats(), best: { wave: {}, score: {} }, ascUnlocked: {}, maxAscCleared: 0, history: [], specsSeen: [],
     daily: {}, tutorialDone: false, online: null, reinforcements: [], social: {}, lastSeason: null,
     prestige: emptyPrestige(), medals: {}, supply: 0, works: {},
-    forged: [],   // v1.70.3: the player's forged fields, newest first (see rememberForge)
+    forged: [],   // v1.70.5: the player's forged fields, newest first (see rememberForge)
   };
 }
 
-// The Forge (v1.70.3): remember a code the player opened or played, newest first, with its best wave. At most FORGED_MAX.
+// The Forge (v1.70.5): remember a code the player opened or played, newest first, with its best wave. At most FORGED_MAX.
 export const FORGED_MAX = 12;
 export function rememberForge(p, code, wave = 0, now = Date.now()) {
   if (typeof code !== 'string' || !/^[0-9A-Z]{8}$/.test(code)) return p.forged || [];

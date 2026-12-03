@@ -1,7 +1,7 @@
 // Headless balance simulator: a simple bot plays full runs.
 // Usage: node tools/sim.mjs [runs=6] [map=meadow] [--hero] [--keep=N] [--verbose] [--json]
 // --json (v1.70, DEC-023) prints one machine-readable line instead of the text summary (tools/simrecord.mjs reads it).
-// --forge (v1.70.3, DEC-233): each run plays its own forged field (map 'forge', seed = the share code of run i), so
+// --forge (v1.70.5, DEC-233): each run plays its own forged field (map 'forge', seed = the share code of run i), so
 //   `node tools/sim.mjs 50 --forge --hero` is a 50-seed sweep of the generator. --codes prints each code with its wave.
 import { Game } from '../src/game/engine.js';
 import { TOWERS, TOWER_ORDER, GAME, VERSION } from '../src/data/balance.js';

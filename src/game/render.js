@@ -1,5 +1,6 @@
 // Canvas renderer. Procedural "tabletop minis" art: chunky ink outlines, flat fills, soft drop shadows.
 import { drawPathFlow, upgradeReady, drawUpgradeArrow } from './hints-draw.js';
+import { cbMode, paletteFor, patternFor, BAR_STYLE, DMG_STYLE, STATUS_STYLE, hpBand, threatClass, drawClassRing, HALO } from '../ui/palette.js';
 import { TOWERS, BIOMES, TROOPS } from '../data/balance.js';
 import { T } from './maps.js';
 import { biomeIndex } from './waves.js';
@@ -8,6 +9,7 @@ import { drawEnemySprite, drawSoldierSprite, drawHero } from './sprites.js';
 import { drawTroopSprite } from './troop-sprites.js';
 import { drawChampGround, drawChampShots2D } from './champion-draw.js';
 import { drawCastleBody, drawPalisade } from './castle-art.js';
+import { castleStage, towerStage, towerLook, CASTLE_LOOK, SMOKE_ALPHA } from './damage-stages.js';
 import { paintGround, paintRoads, paintCamps, paintProps, drawTreeV2, paintSea, paintLandings, paintDecorWater, drawDecorTree, paintConveyor } from './scenery.js';
 
 export { roundRect, shade };
@@ -77,6 +79,19 @@ export const TRAILS = {
   monarch: ['#ffd45a', '#b58cff', '#ffffff'], eclipse: ['#2a2a44', '#ffd45a', '#ffffff'],
 };
 
+// Castle smoke and embers (v1.70.4): option objects made once, not per puff.
+const SMOKE = { color: ['#6a6a6a', '#8a8a8a', '#a8a8a8'], speed: 0.25, life: 1.6, gravity: -0.8, size: 0.16, alpha: 0.55 };
+const EMBERS = { color: ['#ffb347', '#e0532f', '#ffd25e'], speed: 0.6, life: 0.7, gravity: -2.4, size: 0.05 };
+const IMPACT_SHAPES = ['spark', 'ember', 'mote', 'shard', 'drop'];
+const TOWER_SMOKE = { color: ['#6a6a6a', '#8a8a8a'], speed: 0.25, life: 1, gravity: -1, size: 0.1, alpha: 0.5 };
+function makeScorchSprite() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(24,18,14,0.9)'); gr.addColorStop(0.55, 'rgba(36,28,20,0.55)'); gr.addColorStop(1, 'rgba(40,30,20,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return c;
+}
 
 export class Renderer {
   constructor(canvas) {
@@ -91,8 +106,9 @@ export class Renderer {
     this.mark = null;           // the foe the keyboard targeted (v1.70.1)
     this.ghost = null;          // {type, x, y, ok}
     this.selected = null;       // tower
-    this.colorblind = false;
-    this.quality = 'high'; this.reduced = false;
+    this.colorblind = 'off';    // the Colorblind setting: a palette id (src/ui/palette.js); this.pal holds its tokens
+    this.hints = 'all';         // the Hints setting (v1.70.2): 'off' hides the road arrows and upgrade arrows
+    this.quality = 'high'; this.reduced = false; this.highContrast = false;
     this.cosmetics = { castle: 'stone', trail: 'none', towerSkin: 'classic', hero: 'classic' };
     this.charge = null;         // {x,y,amount}
     this.trails = [];
@@ -105,6 +121,9 @@ export class Renderer {
     this.ambient = true;
     this.theme = null;          // seasonal look: {tint, fall, emoji}
   }
+
+  set colorblind(v) { this._cb = cbMode(v); this.pal = paletteFor(this._cb); }
+  get colorblind() { return this._cb; }
 
   // ---------- animation state ----------
   animState(e, dt) {
@@ -207,7 +226,7 @@ export class Renderer {
   // ---------- background ----------
   // The biome palette for this wave. A chosen theme can repaint the meadow (the first land); other lands keep their own look.
   biome(game) {
-    const bi = (game.biomeIdx ? game.biomeIdx() : biomeIndex(game.wave)), B = BIOMES[bi], G = game.map?.look || this.theme?.ground;   // v1.70.3: a December field's own look comes first
+    const bi = (game.biomeIdx ? game.biomeIdx() : biomeIndex(game.wave)), B = BIOMES[bi], G = game.map?.look || this.theme?.ground;   // v1.70.5: a December field's own look comes first
     return G && bi === 0 ? { ...B, ...G } : B;
   }
 
@@ -232,7 +251,7 @@ export class Renderer {
       for (let y = 0; y < m.rows; y++) for (let x = 0; x < m.cols; x++) {
         if (!m.mud[y * m.cols + x]) continue;
         const cx = (x + 0.5) * ts, cy = (y + 0.5) * ts;
-        const flood = m.decor === 'sunken' || m.decor === 'reef';   // v1.70.3: a sunken field's mud is flood water over the stones
+        const flood = m.decor === 'sunken' || m.decor === 'reef';   // v1.70.5: a sunken field's mud is flood water over the stones
         g.fillStyle = flood ? '#4f9aa8' : bi === 2 ? '#7d93a6' : bi === 3 ? '#3a2622' : '#6b5232';
         g.beginPath(); g.ellipse(cx, cy, ts * 0.48, ts * 0.42, 0.3, 0, TAU); g.fill();
         g.fillStyle = flood ? '#7cc4cf' : bi === 2 ? '#93abbf' : '#7d6240';
@@ -245,7 +264,7 @@ export class Renderer {
     if (m.slick) {
       for (let y = 0; y < m.rows; y++) for (let x = 0; x < m.cols; x++) {
         if (!m.slick[y * m.cols + x]) continue;
-        if (m.decor === 'foundry') { paintConveyor(g, m, x, y, ts); continue; }   // v1.70.3: a foundry's slick road is a conveyor belt
+        if (m.decor === 'foundry') { paintConveyor(g, m, x, y, ts); continue; }   // v1.70.5: a foundry's slick road is a conveyor belt
         const cx = (x + 0.5) * ts, cy = (y + 0.5) * ts, glass = bi === 3;
         // an irregular glaze that lets the cobbles show at its edges
         const grd = g.createRadialGradient(cx - ts * 0.12, cy - ts * 0.14, ts * 0.05, cx, cy, ts * 0.55);
@@ -393,9 +412,10 @@ export class Renderer {
     ctx.translate(this.ox + sx * ts, this.oy + sy * ts);
     ctx.drawImage(this.bg, 0, 0, this.bg.width / this.dpr, game.map.rows * ts);
     this.drawPortals(game);
+    if (fx.scorches.length) this.drawScorches(fx);   // DEC-280: shell scorch marks on the ground, under everything
     this.drawCloudShadows(game);
     this.drawPlots(game, ui);
-    drawPathFlow(ctx, ts, game, this.time);   // which way the horde comes, between waves
+    if (this.hints !== 'off') drawPathFlow(ctx, ts, game, this.time);   // which way the horde comes, between waves
     if (game.champ) drawChampGround(ctx, ts, game, this.time);   // Warrior mode: your ring, swings and the lock
 
     // Burning fields
@@ -443,6 +463,7 @@ export class Renderer {
       const hg = game.map.tileAt(this.ghost.x, this.ghost.y) === T.HIGH ? 0.6 : 0;
       const r = def.aura || (def.range ? def.range + hg : 0.6);
       this.drawRange(this.ghost.x + 0.5, this.ghost.y + 0.5, r, def.minRange, this.ghost.ok);
+      drawPlotGlyph(ctx, ts, this.ghost.x, this.ghost.y, this.ghost.ok, this.pal);   // ✓ or ✕ as well as the colour (DEC-063)
     }
 
     // Castle (drawn before enemies so they overlap when arriving)
@@ -477,7 +498,7 @@ export class Renderer {
       else if (!fog || game.isVisible(it.e)) this.drawEnemy(it.e, game);
     }
     // a gold arrow over every tower the treasury can upgrade right now
-    for (const t of game.towers) if (upgradeReady(game, t)) { ctx.save(); ctx.translate(t.cx * ts, t.cy * ts); drawUpgradeArrow(ctx, ts, this.time, t.uid || 0); ctx.restore(); }
+    if (this.hints !== 'off') for (const t of game.towers) if (upgradeReady(game, t)) { ctx.save(); ctx.translate(t.cx * ts, t.cy * ts); drawUpgradeArrow(ctx, ts, this.time, t.uid || 0); ctx.restore(); }
     // Arc Fences between linked Tesla Coils, orb to orb (the bright zap fires when a foe crosses).
     if (game.fences && game.fences.length) this.drawFences(game);
 
@@ -565,10 +586,14 @@ export class Renderer {
   drawRange(cx, cy, r, minR, ok) {
     if (!r) return;
     const ctx = this.ctx, ts = this.ts;
+    const P = this.pal;
     ctx.fillStyle = ok ? 'rgba(255,255,255,0.14)' : 'rgba(217,71,59,0.14)';
     ctx.strokeStyle = ok ? 'rgba(255,255,255,0.75)' : 'rgba(217,71,59,0.8)';
+    if (P.cb) { ctx.fillStyle = ok ? 'rgba(255,255,255,0.12)' : P.bad + '26'; ctx.strokeStyle = ok ? P.ok : P.bad; }
     ctx.lineWidth = ts * 0.035; ctx.setLineDash([ts * 0.12, ts * 0.08]);
-    ctx.beginPath(); ctx.arc(cx * ts, cy * ts, r * ts, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx * ts, cy * ts, r * ts, 0, TAU); ctx.fill();
+    if (P.cb) { const lw = ctx.lineWidth; ctx.lineWidth = lw * 2.2; const sc = ctx.strokeStyle; ctx.strokeStyle = HALO; ctx.stroke(); ctx.lineWidth = lw; ctx.strokeStyle = sc; }
+    ctx.stroke();
     ctx.setLineDash([]);
     if (minR) { ctx.fillStyle = 'rgba(217,71,59,0.12)'; ctx.beginPath(); ctx.arc(cx * ts, cy * ts, minR * ts, 0, TAU); ctx.fill(); }
   }
@@ -624,9 +649,10 @@ export class Renderer {
     const { x, y } = game.map.castle;
     const sk = CASTLE_SKINS[this.cosmetics.castle] || CASTLE_SKINS.stone;
     const dmg = 1 - game.castle.hp / game.castle.maxHp;
+    const stage = castleStage(game.castle.hp, game.castle.maxHp);   // v1.70.4 (DEC-268): 0 whole, 1 cracked, 2 broken, 3 burning
     const s = ts * 1.1;
     const T = this.time;
-    const o = { ts, s, sk, T, dmg, flagCol: this.clanBanner };
+    const o = { ts, s, sk, T, dmg, stage, still: this.reduced, lite: this.quality === 'low', flagCol: this.clanBanner };
     ctx.save();
     ctx.translate(x * ts, y * ts);
     drawCastleBody(ctx, o);
@@ -641,8 +667,81 @@ export class Renderer {
     });
     if (this.theme?.emoji) { ctx.font = `${ts * 0.45}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(this.theme.emoji, -s * 0.9, s * 0.52); }
     ctx.restore();
-    // smoke from a battered keep
-    if (dmg > 0.5 && this.fx && Math.random() < 0.1) this.fx.burst(x + (Math.random() < 0.5 ? -0.6 : 0.6), y - 0.9, 1, { color: ['#777', '#999', '#bbb'], speed: 0.25, life: 1.2, gravity: -0.9, size: 0.12 });
+    this.castleSmoke(x, y, stage);
+  }
+  // Smoke (and at stage 3 embers) from a battered keep, at a rate per second (so it does not depend on the frame rate),
+  // thin enough that foes at the gate stay readable (thinner still with High contrast).
+  castleSmoke(x, y, stage) {
+    const L = CASTLE_LOOK[stage], fx = this.fx, dt = this.dt;
+    if (!fx || !L.smoke) return;
+    const r = Math.random, rate = this.reduced ? 0.5 : 1;
+    const alpha = this.highContrast ? SMOKE_ALPHA.contrast : SMOKE_ALPHA.normal;
+    SMOKE.alpha = alpha;
+    if (r() < L.smoke * rate * dt) fx.burst(x + (r() < 0.5 ? -0.7 : 0.7), y - 1.0, 1, SMOKE);
+    if (L.embers && r() < L.embers * rate * dt) fx.burst(x + (r() < 0.6 ? -0.7 : 0.7), y - (r() < 0.6 ? 0.2 : 0.95), 1, EMBERS);
+  }
+
+  // Scorch marks (DEC-280): one cached dark blot drawn squashed onto the ground, fading in.
+  drawScorches(fx) {
+    const ctx = this.ctx, ts = this.ts;
+    const sp = this._scorchSprite || (this._scorchSprite = makeScorchSprite());
+    if (!sp) return;
+    for (const m of fx.scorches) {
+      const w = m.r * ts * 2;
+      ctx.globalAlpha = Math.min(1, m.t / 0.3) * 0.5;
+      ctx.drawImage(sp, m.x * ts - w / 2, m.y * ts - w * 0.32, w, w * 0.64);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Impact particles (DEC-265), batched: one path per shape, colour and fade step, so a busy wave costs a few dozen fills.
+  // High contrast draws each under a dark halo.
+  drawImpacts(fx) {
+    const ctx = this.ctx, ts = this.ts, imps = fx.imps, hc = this.highContrast;
+    if (!imps.length) return;
+    const cols = this._impCols || (this._impCols = []);
+    for (const shape of IMPACT_SHAPES) {
+      cols.length = 0;
+      for (const p of imps) if (p.shape === shape && !cols.includes(p.color)) cols.push(p.color);
+      for (const col of cols) for (let b = 0; b < 2; b++) {
+        ctx.beginPath();
+        let any = false;
+        for (const p of imps) {
+          if (p.shape !== shape || p.color !== col) continue;
+          const k = 1 - p.t / p.life;
+          if ((k > 0.45 ? 0 : 1) !== b) continue;
+          any = true;
+          const px = p.x * ts, py = p.y * ts, r = Math.max(0.6, p.size * ts * (0.55 + 0.45 * k));
+          if (shape === 'spark') { ctx.moveTo(px - p.vx * ts * 0.055, py - p.vy * ts * 0.055); ctx.lineTo(px, py); }
+          else if (shape === 'mote') { ctx.moveTo(px, py - r * 1.3); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r * 1.3); ctx.lineTo(px - r, py); ctx.closePath(); }
+          else if (shape === 'shard') { const c = Math.cos(p.spin) * r * 1.4, sn = Math.sin(p.spin) * r * 1.4; ctx.moveTo(px + c, py + sn); ctx.lineTo(px - sn * 0.6 - c * 0.5, py + c * 0.6 - sn * 0.5); ctx.lineTo(px + sn * 0.6 - c * 0.5, py - c * 0.6 - sn * 0.5); ctx.closePath(); }
+          else { ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, TAU); }
+        }
+        if (!any) continue;
+        ctx.globalAlpha = b ? 0.5 : 1;
+        if (shape === 'spark') {
+          ctx.lineCap = 'round';
+          if (hc) { ctx.strokeStyle = HALO; ctx.lineWidth = Math.max(2.5, ts * 0.075); ctx.stroke(); }
+          ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.4, ts * 0.05); ctx.stroke();
+        } else {
+          if (hc) { ctx.strokeStyle = HALO; ctx.lineWidth = Math.max(1.5, ts * 0.03); ctx.stroke(); }
+          ctx.fillStyle = col; ctx.fill();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Muzzle flashes (DEC-279): a small two-tone cone at the gun's mouth for a tenth of a second.
+  drawMuzzles(fx) {
+    const ctx = this.ctx, ts = this.ts;
+    for (const m of fx.muzzles) {
+      const k = 1 - m.t / m.life, r = m.r * ts * (0.7 + 0.3 * k), c = Math.cos(m.ang), sn = Math.sin(m.ang), x = m.x * ts, y = m.y * ts;
+      ctx.globalAlpha = Math.min(1, k * 1.6);
+      ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.moveTo(x - sn * r * 0.45, y + c * r * 0.45); ctx.lineTo(x + c * r * 1.5, y + sn * r * 1.5); ctx.lineTo(x + sn * r * 0.45, y - c * r * 0.45); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff6d0'; ctx.beginPath(); ctx.arc(x + c * r * 0.25, y + sn * r * 0.25, r * 0.35, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 
   // ---------- towers ----------
@@ -686,6 +785,9 @@ export class Renderer {
     const col = def.color;
     const rec = (t.recoil || 0) * ts * 0.06;
     const a = t.aim ?? -Math.PI / 2;
+    // v1.70.4 (DEC-271): a battered tower is sooted at half health and leans at a quarter
+    const look = t.ghost || !(t.maxHp > 0) ? null : towerLook(towerStage(t.hp, t.maxHp), t.uid);
+    if (look?.tilt) { ctx.translate(0, ts * 0.1); ctx.rotate(look.tilt); ctx.translate(0, -ts * 0.1); }
     switch (t.type) {
       case 'archer': {
         ctx.fillStyle = '#9a6a3c'; roundRect(ctx, -ts * 0.22, -ts * 0.62, ts * 0.44, ts * 0.52, ts * 0.06); ctx.fill(); ctx.stroke();
@@ -851,6 +953,12 @@ export class Renderer {
         break;
       }
     }
+    if (look?.tilt) { ctx.translate(0, ts * 0.1); ctx.rotate(-look.tilt); ctx.translate(0, -ts * 0.1); }
+    if (look?.soot) {
+      ctx.fillStyle = `rgba(26,20,18,${look.soot})`;
+      ctx.beginPath(); ctx.ellipse(-ts * 0.1, -ts * 0.42, ts * 0.12, ts * 0.2, 0.3, 0, TAU); ctx.ellipse(ts * 0.13, -ts * 0.18, ts * 0.1, ts * 0.13, -0.4, 0, TAU); ctx.fill();
+      if (look.smoke && this.fx && Math.random() < look.smoke * this.dt * (this.reduced ? 0.5 : 1)) { TOWER_SMOKE.alpha = this.highContrast ? 0.3 : 0.5; this.fx.burst(t.cx, t.cy - 0.7, 1, TOWER_SMOKE); }
+    }
     if (!t.ghost) this.tierDecor(t);
     if (t.disabledT > 0) {
       ctx.fillStyle = 'rgba(30,36,51,0.45)'; ctx.beginPath(); ctx.arc(0, -ts * 0.4, ts * 0.32, 0, TAU); ctx.fill();
@@ -906,13 +1014,18 @@ export class Renderer {
     }
   }
 
+  // A health bar. Colourblind palettes colour it by band (high, middle, low) and pattern the middle and low bands, so the
+  // band reads without its colour (DEC-061/062). The pattern is a cached CanvasPattern: no allocation per frame.
   bar(x, y, w, f, color) {
-    const ctx = this.ctx, ts = this.ts;
-    const h = Math.max(3, ts * 0.07);
-    ctx.fillStyle = INK; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
-    ctx.fillStyle = '#5a2a2a'; ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = this.colorblind ? (f > 0.5 ? '#3d9ad9' : f > 0.25 ? '#f2b33d' : '#ff8a00') : color;
-    ctx.fillRect(x, y, w * Math.max(0, Math.min(1, f)), h);
+    const ctx = this.ctx, ts = this.ts, P = this.pal;
+    const h = Math.max(3, ts * 0.07), k = Math.max(0, Math.min(1, f));
+    ctx.fillStyle = P.cb ? HALO : INK; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = P.track; ctx.fillRect(x, y, w, h);
+    if (!P.cb) { ctx.fillStyle = color; ctx.fillRect(x, y, w * k, h); return; }
+    const band = hpBand(f);
+    ctx.fillStyle = band === 'high' ? P.hpHigh : band === 'mid' ? P.hpMid : P.hpLow; ctx.fillRect(x, y, w * k, h);
+    const pat = BAR_STYLE[band] !== 'none' && patternFor(ctx, BAR_STYLE[band], 'rgba(0,0,0,0.55)');
+    if (pat) { ctx.fillStyle = pat; ctx.fillRect(x, y, w * k, h); }
   }
 
   drawSoldier(so) {
@@ -1029,17 +1142,32 @@ export class Renderer {
     ctx.scale(st.face || 1, 1);
     if (corpse && !e.naval) { ctx.translate(0, -s * 0.3); ctx.rotate((st.dir || 1) * k * 2.6); ctx.translate(0, s * 0.3); }
     ctx.lineWidth = Math.max(1.5, ts * 0.04); ctx.strokeStyle = INK; ctx.lineJoin = 'round';
-    const col = e.flash > 0 || (corpse && k < 0.14) ? shade(e.color, 0.35) : e.color;
+    // a hit brightens the foe for a blink; with Reduced motion it keeps its colour and gets a still outline tint instead (DEC-277)
+    const tint = e.flash > 0 && !corpse && this.reduced;
+    const col = (e.flash > 0 && !tint) || (corpse && k < 0.14) ? shade(e.color, 0.35) : e.color;
     if (e.buffT > 0 && e.type !== 'warchief' && !this.bodyless) { ctx.fillStyle = 'rgba(217,71,59,0.25)'; ctx.beginPath(); ctx.arc(0, -s * 0.2, s * 1.05, 0, TAU); ctx.fill(); }
     if (!this.bodyless) drawEnemySprite(ctx, e, s, col, st);
+    if (tint) { ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = Math.max(1.5, ts * 0.035); ctx.beginPath(); ctx.ellipse(0, -s * 0.35, s * 0.95, s * 1.05, 0, 0, TAU); ctx.stroke(); }
     ctx.restore();
     if (corpse) return;
     // Status overlays (unflipped)
     ctx.save(); ctx.translate(x, y - fly);
     if (e.shield > 0) { ctx.strokeStyle = 'rgba(160,120,255,0.8)'; ctx.lineWidth = ts * 0.03; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 1.1, 0, TAU); ctx.stroke(); }
     if (e.vanguard) { ctx.fillStyle = '#ffb347'; ctx.font = `900 ${Math.max(10, ts * 0.26)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('»', 0, -s * 1.25); }
-    if (e.slowT > 0) { ctx.fillStyle = this.colorblind ? 'rgba(80,140,255,0.35)' : 'rgba(127,211,242,0.35)'; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 0.95, 0, TAU); ctx.fill(); }
-    if (e.poisonT > 0) { ctx.fillStyle = 'rgba(130,210,70,0.38)'; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 0.9, 0, TAU); ctx.fill(); }
+    const P = this.pal;
+    if (P.cb) {   // colourblind palettes: a ring shape for the foe's class at its feet, and a pattern for each status
+      const cls = threatClass(e);
+      if (cls !== 'ground') { ctx.save(); ctx.translate(0, fly + s * 0.3); drawClassRing(ctx, cls, s * (e.boss ? 1.15 : 0.95), P, Math.max(1.5, ts * 0.035)); ctx.restore(); }
+      for (const [on, st, r] of [[e.slowT > 0, 'slow', 0.95], [e.poisonT > 0, 'poison', 0.85], [e.burnT > 0, 'burn', 0.75], [e.shred > 0, 'shred', 0.65]]) {
+        if (!on) continue;
+        ctx.fillStyle = P.status[st]; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * r, 0, TAU); ctx.fill();
+        const pat = patternFor(ctx, DMG_STYLE[STATUS_STYLE[st]].pattern, 'rgba(255,255,255,0.7)');
+        if (pat) { ctx.fillStyle = pat; ctx.fill(); }
+      }
+    } else {
+      if (e.slowT > 0) { ctx.fillStyle = P.status.slow; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 0.95, 0, TAU); ctx.fill(); }
+      if (e.poisonT > 0) { ctx.fillStyle = P.status.poison; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 0.9, 0, TAU); ctx.fill(); }
+    }
     if (e.burnT > 0 && Math.random() < 0.35) this._burnAt = (this._burnAt || []).concat([[e.x, e.y - (e.air ? 0.35 : 0) - e.size * 0.5]]);
     if (e.stunT > 0) {
       ctx.fillStyle = '#f2b33d';
@@ -1058,7 +1186,7 @@ export class Renderer {
     if (e.cmdrMarkT > 0) { ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = Math.max(2, ts * 0.04); ctx.setLineDash([ts * 0.1, ts * 0.07]); ctx.beginPath(); ctx.ellipse(0, s * 0.05, s * 1.15, s * 0.45, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
     if (e.hp < e.maxHp || e.boss || e.champion) {
       const w = e.boss ? ts * 1.4 : e.champion ? ts * 1.1 : Math.max(ts * 0.5, s * 1.6);
-      this.bar(-w / 2, -s * (e.boss ? 1.95 : 1.6) - ts * 0.05, w, e.hp / e.maxHp, e.boss ? '#d9473b' : e.champion ? '#ffd666' : '#7fb24a');
+      this.bar(-w / 2, -s * (e.boss ? 1.95 : 1.6) - ts * 0.05, w, e.hp / e.maxHp, e.boss ? P.boss : e.champion ? P.champion : P.hpHigh);
       if (e.shield > 0) { ctx.fillStyle = '#b79bff'; ctx.fillRect(-w / 2, -s * (e.boss ? 1.95 : 1.6) - ts * 0.05, w * Math.min(1, e.shield / e.maxHp), Math.max(2, ts * 0.03)); }
     }
     ctx.restore();
@@ -1398,9 +1526,11 @@ export class Renderer {
       ctx.stroke();
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = ts * 0.02 * k; ctx.stroke();
     }
+    if (fx.muzzles.length) this.drawMuzzles(fx);
+    if (fx.imps.length) this.drawImpacts(fx);
     for (const p of fx.parts) {
       const k = 1 - p.t / p.life;
-      ctx.globalAlpha = Math.min(1, k * 1.5);
+      ctx.globalAlpha = Math.min(1, k * 1.5) * (p.a ?? 1);
       ctx.fillStyle = p.color;
       const r = Math.max(0.1, p.size * ts * (0.5 + 0.5 * k));
       if (p.shape === 'rect') { ctx.save(); ctx.translate(p.x * ts, p.y * ts); ctx.rotate(p.spin); ctx.fillRect(-r, -r * 0.5, r * 2, r); ctx.restore(); }
@@ -1472,6 +1602,19 @@ export function drawIcon(canvas, kind, id, opts = {}) {
 
 // v1.70.1 (DEC-035): the keyboard/gamepad plot cursor and the targeted foe, as still rings: no pulse, no motion, so they read
 // the same with Reduced motion on. A dark under-stroke keeps them visible on snow and sand. Shared by the 2D and 3D views.
+// The placement ghost's verdict as a shape as well as a colour (DEC-063): a tick on a plot you can build on, a cross where
+// you cannot. Tile coordinates; drawn over a dark halo so it reads on any ground.
+export function drawPlotGlyph(ctx, ts, x, y, ok, pal) {
+  const cx = (x + 0.5) * ts, cy = (y + 0.5) * ts, r = ts * 0.2;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (ok) { ctx.moveTo(cx - r, cy); ctx.lineTo(cx - r * 0.25, cy + r * 0.75); ctx.lineTo(cx + r, cy - r * 0.7); }
+  else { ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); }
+  ctx.lineWidth = ts * 0.13; ctx.strokeStyle = HALO; ctx.stroke();
+  ctx.lineWidth = ts * 0.065; ctx.strokeStyle = ok ? (pal?.cb ? pal.ok : '#9be9a0') : (pal?.bad || '#d9473b'); ctx.stroke();
+  ctx.restore();
+}
+
 export function drawCursorRings(ctx, ts, cursor, mark) {
   if (cursor) {
     const cx = (cursor.x + 0.5) * ts, cy = (cursor.y + 0.5) * ts, r = ts * 0.56;

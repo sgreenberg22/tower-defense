@@ -5,13 +5,16 @@
 //                  camera at every foot point, so everything shrinks toward the horizon and can overlap properly.
 // The simulation is untouched: this class is a drop-in for Renderer (same fields, draw(), resize(), toWorld(), pickLoot()).
 import { drawPathFlow, upgradeReady, drawUpgradeArrow } from './hints-draw.js';
-import { Renderer, drawRock, drawCursorRings } from './render.js';
+import { threatClass } from '../ui/palette.js';
+import { Renderer, drawRock, drawCursorRings, drawPlotGlyph } from './render.js';
 import { drawTreeV2, SEA } from './scenery.js';
 import { drawHero } from './sprites.js';
 import { CASTLE_SKINS, TOWER_SKINS, heroLook } from './render.js';
 import { makeUnits } from './units3d.js';
 import { makeKit, buildTowerModel, tickTowerModel, buildCastle, tickCastle, buildParapet } from './models3d.js';
 import { Fx3D } from './fx3d.js';
+import { CASTLE_LOOK } from './damage-stages.js';
+import { DayClock, sampleDay } from './daynight.js';
 import { qualityCaps } from './quality.js';
 import { Weather3D } from './weather3d.js';
 import { TOWERS, TROOPS } from '../data/balance.js';
@@ -21,6 +24,9 @@ import { drawChampGround } from './champion-draw.js';
 import { INK, TAU, shade, roundRect } from './draw-util.js';
 
 let THREE = null;
+// v1.70.4: size curves for the keep's smoke and embers (shared, not made per puff)
+const SMOKE3D = (k) => 0.08 + 0.32 * k;
+const EMBER3D = (k) => 0.03 * (1 - k);
 export async function loadThree() { return THREE || (THREE = await import('../../vendor/three.module.min.js')); }
 
 // Camera presets. pitch = how far the view is tipped below the horizon, fov = vertical field of view, top = where the far edge of the map sits on screen.
@@ -504,10 +510,10 @@ export class Renderer3D extends Renderer {
     this.amb.color.set(L.amb[0]); this.amb.intensity = L.amb[1] * 0.55; this.sun.color.set(L.sun[0]); this.sun.intensity = L.sun[1] * 1.25;
     this.hemi.color.set(S.top).lerp(new THREE.Color('#ffffff'), 0.5); this.hemi.groundColor.set(grass).multiplyScalar(0.8); this.hemi.intensity = L.amb[1] * 0.6;
     this.scene.fog.near = L.fog[0]; this.scene.fog.far = L.fog[1];
-    this.fogBase = { near: L.fog[0], far: L.fog[1], color: this.scene.fog.color.clone(), sun: this.sun.intensity, hemi: this.hemi.intensity };
+    this.fogBase = { near: L.fog[0], far: L.fog[1], color: this.scene.fog.color.clone(), sun: this.sun.intensity, hemi: this.hemi.intensity, amb: this.amb.intensity, sunColor: this.sun.color.clone() };
     // sun and shadows
     const cx = cols / 2, cz = rows / 2, R = Math.hypot(cols, rows) / 2 + 3;
-    this.sun.position.set(cx - 12, 24, cz + 9); this.sun.target.position.set(cx, 0, cz);
+    this.sun.position.set(cx - 12, 24, cz + 9); this.sun.target.position.set(cx, 0, cz); this.sunHome = this.sun.position.clone(); this._dnOn = false;
     const shOn = this.caps.shadows;   // Full only: Light and Balanced never draw shadow maps
     this.R.shadowMap.enabled = shOn; this.sun.castShadow = shOn;
     const sc = this.sun.shadow.camera; sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = 80; sc.updateProjectionMatrix();
@@ -518,7 +524,7 @@ export class Renderer3D extends Renderer {
     // the castle
     const sk = CASTLE_SKINS[this.cosmetics.castle] || CASTLE_SKINS.stone;
     this.castleModel = buildCastle(this.kit, sk); this.castleSk = sk;
-    this.castleModel.g.position.set(m.castle.x, 0, m.castle.y); this.castleModel.g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.castleModel.g.position.set(m.castle.x, 0, m.castle.y); this.castleModel.g.traverse((o) => { if (o.isMesh) { o.castShadow = !o.userData.noShadow; o.receiveShadow = !o.userData.noShadow; } });
     grp.add(this.castleModel.g);
     // the battlements you stand on in the first-person wall view
     this.parapet = buildParapet(this.kit, sk);
@@ -580,7 +586,10 @@ export class Renderer3D extends Renderer {
     const bi = (game.biomeIdx ? game.biomeIdx() : biomeIndex(game.wave));
     if (bi !== this.skyBi) { this.worldKey = ''; this.ensureWorld(game, B); }
     // shake nudges the camera; the pick camera stays put so aiming is steady
-    const [shx, shy] = fx.shakeOffset();
+    // Reduced motion (DEC-071): no camera shake at all, and a quarter of the 3D particles.
+    const caps = this.caps;
+    const [shx, shy] = caps.cameraShake ? fx.shakeOffset() : [0, 0];
+    this.fx3.particleScale = caps.particleScale;
     const cam = this.camera, c0 = this.cam;
     if (c0.wall) { /* first person: the pose is set by fitWall */ } else if (c0.chase) this.fitChase(game, dt, shx, shy);
     else { cam.position.set(c0.cx + c0.D * Math.cos(c0.pitch) * Math.sin(c0.yaw || 0) + shx * 0.6, c0.D * Math.sin(c0.pitch) + shy * 0.4, c0.tz + c0.D * Math.cos(c0.pitch) * Math.cos(c0.yaw || 0)); cam.lookAt(c0.cx, 0, c0.tz); }
@@ -615,9 +624,8 @@ export class Renderer3D extends Renderer {
     if (game.assault) this.syncFortress(game);
     this.updateHero(game, dt);
     if (this.castleModel) {
-      tickCastle(this.castleModel, game, this.time, this.castleSk);
-      const dmg = 1 - game.castle.hp / game.castle.maxHp, c = game.map.castle;
-      if (dmg > 0.5 && Math.random() < 0.1) fx.burst(c.x + (Math.random() < 0.5 ? -0.6 : 0.6), c.y - 0.3, 1, { color: ['#777', '#999', '#bbb'], speed: 0.25, life: 1.2, gravity: -0.9, size: 0.12 });
+      tickCastle(this.castleModel, game, this.time, this.castleSk, this.reduced);
+      this.castleSmoke3D(game, dt);
     }
     this.ctx = sctx;
     this.syncUnits(game);
@@ -634,11 +642,13 @@ export class Renderer3D extends Renderer {
       // dust kicked up at the feet of the sandstorm's twisters
       if (Math.random() < dt * 20) for (const f of this.weather.feet()) this.fx3.smoke.add({ x: f.x + (Math.random() - 0.5) * 0.6, y: 0.05, z: f.z + (Math.random() - 0.5) * 0.6, vx: (Math.random() - 0.5) * 1.5, vy: 0.4, vz: (Math.random() - 0.5) * 1.5, drag: 1.5, life: 1, size: (k) => 0.1 + 0.25 * k, c0: '#c8a26a', c1: '#e0c89a' });
     }
+    this.dayNight(game, dt, caps);   // v1.70.4 (DEC-262/263): the sun's hour and the night's torches, Full only
     if (game.night && this.fogBase) {
       const F = this.fogBase; this.sun.intensity = F.sun * 0.22; this.sun.color.set('#9fb0ff'); this.amb.intensity = (this._amb0 ??= this.amb.intensity) * 0.35; this.hemi.intensity = F.hemi * 0.3;
       this.scene.fog.color.set('#0b1028'); this.scene.fog.near = F.near * 0.4; this.scene.fog.far = F.far * 0.45;
       this.nightLights(game);
     }
+    this.fx3.pal = this.pal;
     this.fx3.projectiles(game); this.fx3.arts(game, dt); this.fx3.update(this.reduced ? dt * 1.5 : dt);
     this.buildBillboards(game, bi);
     this.R.render(this.scene, cam);
@@ -647,6 +657,58 @@ export class Renderer3D extends Renderer {
     this.ts = ts0;
     sctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); sctx.clearRect(0, 0, this.w, this.h);
     this.drawOverlay(game, fx, dt, ui);
+  }
+
+  // ---------- v1.70.4 (B10) ----------
+  // Smoke from the battered keep (stage 2 up) and embers from its fires (stage 3), from the 3D pools, at a rate per second.
+  // The pools keep a quarter of it under Reduced motion. Never so thick that the gate is hidden.
+  castleSmoke3D(game, dt) {
+    const m = this.castleModel, L = CASTLE_LOOK[m.stage || 0];
+    if (!L.smoke || !m.p.smokeAt) return;
+    const c = game.map.castle, r = Math.random;
+    if (r() < L.smoke * dt) { const a = m.p.smokeAt[r() < 0.5 ? 0 : 1]; this.fx3.smoke.add({ x: c.x + a.x, y: a.y, z: c.y + a.z, vx: 0.15 + r() * 0.1, vy: 0.5, vz: (r() - 0.5) * 0.1, drag: 0.5, life: 2.4, size: SMOKE3D, c0: '#5a5450', c1: '#a8a29a' }); }
+    if (L.embers && r() < L.embers * dt) this.fx3.fire.add({ x: c.x - 0.95 + (r() - 0.5) * 0.1, y: 0.95, z: c.y + 0.36, vx: (r() - 0.5) * 0.3, vy: 0.8 + r() * 0.5, vz: 0.1, drag: 1, life: 0.8, size: EMBER3D, c0: '#ffc070', c1: '#902a08' });
+  }
+
+  // The day/night cycle (DEC-262) and the night's torches (DEC-263). caps.dayNight: Full graphics without Reduced motion.
+  // It only multiplies the biome's own light, and never in Night Siege (which keeps its own darkness and its own rules).
+  // Visual only: the engine never reads any of it (tests/dec-gfx.test.mjs).
+  dayNight(game, dt, caps) {
+    const F = this.fogBase;
+    if (!F) return;
+    if (!caps.dayNight || game.night) {
+      if (this._dnOn) {   // switched off mid-battle: back to the biome's steady light
+        this._dnOn = false; this.dayClock = null;
+        this.amb.intensity = F.amb; this.sun.color.copy(F.sunColor); if (this.sunHome) this.sun.position.copy(this.sunHome);
+        if (this.reduced || !caps.dayNight) { this.sun.intensity = F.sun; this.hemi.intensity = F.hemi; this.scene.fog.color.copy(F.color); }
+      }
+      this.fx3.torchesOff();
+      return;
+    }
+    this._dnOn = true;
+    const t = (this.dayClock ||= new DayClock()).step(game.wave || 1, dt);
+    const D = sampleDay(t, this._day ||= { col: [1, 1, 1], fog: [1, 1, 1] });
+    const tmp = this._dnCol ||= new THREE.Color();
+    this.sun.intensity *= D.sun; this.hemi.intensity *= D.hemi; this.amb.intensity = F.amb * D.amb;   // the weather pass set sun and hemi fresh this frame
+    this.sun.color.copy(F.sunColor).lerp(tmp.setRGB(D.col[0], D.col[1], D.col[2]), Math.min(0.85, Math.max(0, (1 - D.sun) * 2.2)));
+    if (D.fogAmt > 0) this.scene.fog.color.lerp(tmp.setRGB(D.fog[0], D.fog[1], D.fog[2]), D.fogAmt);
+    const tg = this.sun.target.position, R = 27, el = D.elev, az = D.azim;
+    this.sun.position.set(tg.x + Math.sin(az) * Math.cos(el) * R, Math.max(4, Math.sin(el) * R), tg.z + Math.cos(az) * Math.cos(el) * R * 0.6 + 6);
+    // torches: Full with the December extras on, once dusk sets in
+    if (caps.decExtras && D.night > 0.02 && !this.isWall) {
+      const list = this._torches || (this._torches = []);
+      list.length = 0; this._ti = -1;
+      for (const tw of game.towers) if (!tw.ruined && !TOWERS[tw.type]?.trap) list.push(this.torchAt(tw, game));
+      const c = game.map.castle;
+      list.push(this.torchAt({ cx: c.x - 0.24, cy: c.y + 0.5 }, game, 0.62, 1.6), this.torchAt({ cx: c.x + 0.24, cy: c.y + 0.5 }, game, 0.62, 1.6));
+      this.fx3.torches(list, D.night, this.time, this.reduced);
+    } else this.fx3.torchesOff();
+  }
+  torchAt(tw, game, h = 1.05, r = 1.1) {
+    const o = (this._tpool ||= []); const i = (this._ti = ((this._ti || 0) + 1) % 80);   // reused records: no allocation per frame
+    const rec = o[i] || (o[i] = { x: 0, y: 0, z: 0, r: 0 });
+    rec.x = tw.cx + 0.18; rec.z = tw.cy + 0.18; rec.y = h + this.liftOf(game, tw.cx, tw.cy); rec.r = r;
+    return rec;
   }
 
   liftOf(game, x, y) { return game.map.tileAt(Math.floor(x), Math.floor(y)) === T.HIGH ? 0.45 : 0; }
@@ -922,7 +984,7 @@ export class Renderer3D extends Renderer {
     this.bodyless = true;
     for (const e of game.enemies) {
       if (e.dead || (fog && !game.isVisible(e))) continue;
-      const over = e.hp < e.maxHp || e.boss || e.champion || e.shield > 0 || e.vanguard || e.slowT > 0 || e.poisonT > 0 || e.burnT > 0 || e.stunT > 0 || e.enraged;
+      const over = e.hp < e.maxHp || e.boss || e.champion || e.shield > 0 || e.vanguard || e.slowT > 0 || e.poisonT > 0 || e.burnT > 0 || e.stunT > 0 || e.enraged || (this.pal.cb && (e.shred > 0 || threatClass(e) !== 'ground'));   // colourblind: class rings and status patterns
       if (over) add(e.x, e.y, 0, Math.max(1.9, e.size * 6), 0.22, () => this.drawEnemy(e, game));
       else this.animState(e, this.dt);
     }
@@ -949,7 +1011,7 @@ export class Renderer3D extends Renderer {
     if (game.night) this.drawNightGround(game);
     this.drawPortals(game);
     this.drawPlotsFlat(game, ui);
-    drawPathFlow(g, ts, game, this.time);   // which way the horde comes, between waves
+    if (this.hints !== 'off') drawPathFlow(g, ts, game, this.time);   // which way the horde comes, between waves
     for (const f of game.fields) {
       const a = Math.min(1, f.t);
       g.fillStyle = `rgba(255,120,40,${0.3 * a})`; g.beginPath(); g.arc(f.x * ts, f.y * ts, f.r * ts, 0, TAU); g.fill();
@@ -978,7 +1040,7 @@ export class Renderer3D extends Renderer {
     const sel = this.selected;
     if (sel && game.towers.includes(sel)) {
       this.drawRange(sel.cx, sel.cy, sel.stats.range || TOWERS[sel.type].range || 0, sel.stats.minRange, true);
-      g.strokeStyle = '#f2b33d'; g.lineWidth = ts * 0.07; g.beginPath(); g.arc(sel.cx * ts, sel.cy * ts, ts * 0.5, 0, TAU); g.stroke();
+      g.strokeStyle = this.pal.select; g.lineWidth = ts * 0.07; g.beginPath(); g.arc(sel.cx * ts, sel.cy * ts, ts * 0.5, 0, TAU); g.stroke();   // palette token (DEC-065)
       if (sel.type === 'barracks' && sel.rallyPt) {
         const rp = sel.rallyPt; g.strokeStyle = 'rgba(242,179,61,0.9)'; g.lineWidth = ts * 0.05; g.setLineDash([ts * 0.12, ts * 0.08]);
         g.beginPath(); g.arc(rp.x * ts, rp.y * ts, ts * 0.42, 0, TAU); g.stroke(); g.setLineDash([]);
@@ -989,9 +1051,9 @@ export class Renderer3D extends Renderer {
       this.drawRange(this.ghost.x + 0.5, this.ghost.y + 0.5, def.aura || (def.range ? def.range + hg : 0.6), def.minRange, this.ghost.ok);
       if (def.trap) { g.globalAlpha = 0.6; this.drawTower({ type: this.ghost.type, cx: this.ghost.x + 0.5, cy: this.ghost.y + 0.5, tier: 1, aim: -Math.PI / 2, recoil: 0, soldiers: [], ghost: true, hp: 1, maxHp: 1 }, game); g.globalAlpha = 1; }
       if (!this.ghost.ok) {
-        g.strokeStyle = '#d9473b'; g.lineWidth = ts * 0.1; const gx = this.ghost.x * ts, gy = this.ghost.y * ts;
+        g.strokeStyle = this.pal.bad; g.lineWidth = ts * 0.1; const gx = this.ghost.x * ts, gy = this.ghost.y * ts;
         g.beginPath(); g.moveTo(gx + ts * 0.2, gy + ts * 0.2); g.lineTo(gx + ts * 0.8, gy + ts * 0.8); g.moveTo(gx + ts * 0.8, gy + ts * 0.2); g.lineTo(gx + ts * 0.2, gy + ts * 0.8); g.stroke();
-      }
+      } else drawPlotGlyph(g, ts, this.ghost.x, this.ghost.y, true, this.pal);   // a tick on a plot you can build on (DEC-063)
     } else if (this.hover && ui.placing === null && !game.over) {
       const h = this.hover;
       if (h.x >= 0 && h.y >= 0 && h.x < game.map.cols && h.y < game.map.rows) {
@@ -1094,7 +1156,7 @@ export class Renderer3D extends Renderer {
           }
         }
         if (t.hp < t.maxHp) this.bar(-ts * 0.3, ts * 0.25, ts * 0.6, t.hp / t.maxHp, '#7fb24a');
-        if (!this.isWall && upgradeReady(game, t)) drawUpgradeArrow(ctx, ts, this.time, t.uid || 0, -1.75);   // gold arrow: you can afford an upgrade
+        if (!this.isWall && this.hints !== 'off' && upgradeReady(game, t)) drawUpgradeArrow(ctx, ts, this.time, t.uid || 0, -1.75);   // gold arrow: you can afford an upgrade
         if (t.ally) {
           ctx.font = `700 ${Math.max(9, ts * 0.22)}px "Baloo 2", system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 3;
           const label = `${t.ally} · ${t.allyWaves}`; ctx.strokeText(label, 0, -ts * 1.4); ctx.fillText(label, 0, -ts * 1.4);
@@ -1165,7 +1227,7 @@ export class Renderer3D extends Renderer {
       if (q) {
         const w = Math.max(60, Math.min(160, q.s * 1.3)), f = Math.max(0, Math.min(1, game.fortress.hp / game.fortress.maxHp));
         ctx.fillStyle = INK; ctx.fillRect(q.x - w / 2 - 1, q.y - 1, w + 2, 8); ctx.fillStyle = '#5a2a2a'; ctx.fillRect(q.x - w / 2, q.y, w, 6);
-        ctx.fillStyle = this.colorblind ? '#ff8a00' : '#d9473b'; ctx.fillRect(q.x - w / 2, q.y, w * f, 6);
+        ctx.fillStyle = this.pal.boss; ctx.fillRect(q.x - w / 2, q.y, w * f, 6);
       }
     }
     // Warrior mode: your arrows and fire bolts in flight

@@ -638,7 +638,7 @@ const routes = {
     const local = isLocalMode(r.mode);   // Hero Mode and the Daily Siege: they feed the Realm, but only the Siege has a board (a daily one)
     if (special || r.mode === 'siege' || r.mode === 'trials' || isAssaultMode(r.mode)) r.start = 1;   // Hero Mode keeps its head start (adaptive or picked)
     const noBoards = special || local;
-    // v1.70.3 (DEC-234): a forged field is unranked. Only the 'forge' mode (Realm only, no board) may carry it, so a forged map
+    // v1.70.5 (DEC-234): a forged field is unranked. Only the 'forge' mode (Realm only, no board) may carry it, so a forged map
     // sent as a classic, Daily, challenge or weekly run is refused before it can touch a board.
     const gen = generatedRunReason(r);
     if (gen) return { accepted: false, reason: gen };

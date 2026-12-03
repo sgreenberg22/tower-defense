@@ -1,4 +1,4 @@
-// The Forge (v1.70.3, DEC-225..229): seeded battlefields shared as 8-character codes.
+// The Forge (v1.70.5, DEC-225..229): seeded battlefields shared as 8-character codes.
 //
 // A code (Crockford base32 with a check character, see src/core/rng.js) stands for a 32-bit number. That number seeds
 // `Rng(n).fork('map:k')`, which drafts a layout in one of five styles (a serpent, switchbacks, two roads that merge, a

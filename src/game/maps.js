@@ -241,7 +241,7 @@ Object.assign(MAPS, {
 });
 // Every tile of the field except `land` (and the roads, which buildMap never floods).
 function reef(land) { const keep = new Set(land.map(([x, y]) => y * 16 + x)), out = []; for (let y = 0; y < 10; y++) for (let x = 0; x < 16; x++) if (!keep.has(y * 16 + x)) out.push([x, y]); return out; }
-// ---- v1.70.3 · December fields (B08). Each one is built around a different chokepoint, named in `choke` (the description's
+// ---- v1.70.5 · December fields (B08). Each one is built around a different chokepoint, named in `choke` (the description's
 // last line says where to hold). `look` repaints the first land (waves 1–25) the way a Realm theme does, and `decor` picks the
 // scenery painted in place of trees, ponds and props (src/game/scenery.js): sky islands float over an open void (the pond
 // tiles), foundry slag glows where the ponds would be, and the sunken city stands in the sea. Rules are the classic ones:
@@ -367,7 +367,7 @@ Object.assign(MAPS, {
 // The December fields, in unlock order. They join MAP_ORDER (the battlefield picker, the Codex, Hero and the local modes),
 // but no seeded rotation: Daily, weekly, Gauntlet and Warfront pools are fixed lists in their own modules.
 export const DEC_MAPS = ['switchback', 'hourglass', 'crucible', 'cloudbridge', 'drowned', 'gearworks', 'ring', 'coral', 'windspire', 'steps'];
-// The Forge (v1.70.3): seeded fields from an 8-character share code (src/game/mapgen.js). Never in a rotation or on a board.
+// The Forge (v1.70.5): seeded fields from an 8-character share code (src/game/mapgen.js). Never in a rotation or on a board.
 MAPS.forge = {
   name: 'The Forge', desc: 'A field forged from a share code: the same code gives the same field and the same waves on every device, even offline. Forged fields are unranked.',
   unlock: null, procedural: true, generated: true, choke: 'Every forged field has at least one chokepoint; the forge marks it on the preview.',
@@ -525,7 +525,7 @@ export function buildMapFrom(id, def, seed = 'x', portrait = false, scale = 1) {
     id, name: def.name, cols, rows, tiles, mud: (def.mud || []).length ? mud : null, slick: (def.slick || []).length ? slick : null,
     paths: def.paths.map((p) => p.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }))),
     castle: { x: last[0] + 0.5, y: last[1] + 0.5 }, hidden: !!def.hidden, scale: sc,
-    look: def.look || null, decor: def.decor || null,   // v1.70.3: the field's own palette and scenery (drawing only)
+    look: def.look || null, decor: def.decor || null,   // v1.70.5: the field's own palette and scenery (drawing only)
     sea: !!def.sea, seaMask, laneMask, lanes: def.lanes ? def.lanes.map((L) => ({ pts: L.pts.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })), land: L.land | 0, bombard: !!L.bombard })) : null,
   };
   if (portrait) map = transpose(map);
@@ -607,7 +607,7 @@ function finalize(map) {
   map.startPlots = open.map((p) => p.k);
 }
 
-// ---- Chokepoints (v1.70.3, DEC-220) ----
+// ---- Chokepoints (v1.70.5, DEC-220) ----
 // Where the horde can be held: road tiles that every route walks (a min-cut of one tile in the road network) and where
 // towers on nearby plots get more out of their range than on an ordinary stretch. The kinds:
 //   merge: the routes meet here (a junction, a bridgehead, a gate): one tile carries every foe

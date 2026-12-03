@@ -1,4 +1,4 @@
-// v1.70.3 · B08: the Forge's seeded generator (DEC-225..229), share codes (DEC-227), the ?map= link (DEC-230), challenge
+// v1.70.5 · B08: the Forge's seeded generator (DEC-225..229), share codes (DEC-227), the ?map= link (DEC-230), challenge
 // links (DEC-231) and the server rule that keeps forged fields off the ranked boards (DEC-234).
 import test from 'node:test';
 import assert from 'node:assert/strict';

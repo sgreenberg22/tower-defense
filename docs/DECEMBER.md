@@ -111,37 +111,37 @@ Do not rebuild these. December entries extend them where noted.
 | DEC-058 | Controls | Hold-to-repeat upgrade (touch long-press / key repeat), capped at affordable tiers | `src/ui/play.js` | S | DEC-031 | NEW | STRETCH (deferred: hold-to-repeat upgrade needs touch long-press tuning; not done in B02) | B02 |
 | DEC-059 | Controls | Warlord command groups 1–4 (long-press/Ctrl to save, tap chip to recall) | `src/ui/commander.js`, `src/game/commander.js` | M | DEC-031 | DUPLICATE-of WL-01 | STRETCH (deferred: Warlord command groups are Warlord-mode work; not done in B02) | B02 |
 | DEC-060 | Controls | Warlord attack-move (tap-hold destination) | `src/game/commander.js` | M | — | DUPLICATE-of WL-24 | STRETCH (deferred: Warlord attack-move is Warlord-mode work; not done in B02) | B02 |
-| DEC-061 | A11y | `src/ui/palette.js`: Okabe-Ito tokens for foe rings, damage text, wave strip, health bars | `src/ui/palette.js`, `src/game/render.js` | M | DEC-014 | DUPLICATE-of UX-01 | MUST | B03 |
-| DEC-062 | A11y | Pattern overlays (stripes, dots, cross-hatch) encode damage type and threat class, not colour alone | `src/ui/palette.js`, `src/game/render.js`, `src/ui/play.js` | M | DEC-061 | NEW | MUST | B03 |
-| DEC-063 | A11y | Placement ghost shows ✓/✕ glyph plus colour for valid/invalid plots | `src/game/render.js`, `src/game/render3d.js` | S | DEC-061 | NEW | STRETCH | B03 |
-| DEC-064 | A11y | Colourblind setting becomes a choice: Off, Deuteranopia, Protanopia, Tritanopia | `src/ui/palette.js`, `src/ui/screens.js`, `src/meta/profile.js` | M | DEC-061, DEC-001 | NEW | STRETCH | B03 |
-| DEC-065 | A11y | 3D health bars, selection and range rings read the same palette tokens | `src/game/render3d.js`, `src/game/units3d.js` | S | DEC-061 | NEW | MUST | B03 |
-| DEC-066 | A11y | Test: each palette ≥3:1 contrast against every biome ground; pattern ids unique per class | `tests/dec-a11y.test.mjs` | S | DEC-062 | NEW | MUST | B03 |
-| DEC-067 | A11y | Text size setting that scales HUD text separately from `uiScale` | `css/style.css`, `src/ui/screens.js`, `src/main.js` | M | DEC-014 | DUPLICATE-of UX-02 | MUST | B03 |
-| DEC-068 | A11y | High-contrast toggle for text and HUD | `css/style.css`, `css/polish.css`, `src/ui/screens.js` | M | DEC-014 | DUPLICATE-of UX-07 | MUST | B03 |
-| DEC-069 | A11y | Reduced-motion audit: every animation respects the setting and `prefers-reduced-motion` | `css/style.css`, `css/polish.css`, `src/ui/play.js` | M | DEC-015 | DUPLICATE-of UX-04 | MUST | B03 |
-| DEC-070 | A11y | Reduced motion: no count-ups, banner slides or wave-strip scrolling | `src/ui/screens.js`, `src/ui/play.js` | S | DEC-069 | NEW | STRETCH | B03 |
-| DEC-071 | A11y | Reduced motion in 3D: no camera shake, particles ×0.25, no day/night sweep | `src/game/render3d.js`, `src/game/fx3d.js` | S | DEC-069 | NEW | MUST | B03 |
-| DEC-072 | A11y | Screen-reader labels on build menu, tower card, gold/castle/wave counters | `src/ui/play.js` | M | — | NEW | MUST | B03 |
-| DEC-073 | A11y | Live region announces castle HP at 75/50/25% and boss arrival (throttled ≤1 per 3 s) | `src/ui/play.js`, `index.html` | S | DEC-072 | NEW | MUST | B03 |
-| DEC-074 | A11y | "Describe the field" button: text summary of roads, towers and next threats | `src/ui/play.js`, `src/game/autobuild.js` | M | DEC-072 | NEW | STRETCH | B03 |
-| DEC-075 | A11y | Tooltips on every icon-only control; keyboard-focusable, tap to show | `src/ui/dom.js`, `src/ui/play.js`, `css/style.css` | M | — | DUPLICATE-of UX-12 | MUST | B03 |
-| DEC-076 | A11y | Source-contract tests for every new aria-label string | `tests/a11y.test.mjs` | S | DEC-072 | DUPLICATE-of TX-13 | MUST | B03 |
-| DEC-077 | A11y | Boss-line subtitles in a larger size | `src/ui/play.js`, `css/style.css` | S | DEC-067 | DUPLICATE-of UX-11 | STRETCH | B03 |
-| DEC-078 | A11y | Per-category volume (music, effects, alerts) and a mono option | `src/game/audio.js`, `src/ui/screens.js` | M | DEC-013 | DUPLICATE-of UX-10 | STRETCH | B03 |
-| DEC-079 | A11y | Distinct audio cues for wave start, boss, breach and low castle in the alerts category | `src/game/audio.js` | S | DEC-078 | NEW | STRETCH | B03 |
-| DEC-080 | A11y | Damage-number size option (Small/Medium/Large) | `src/ui/play.js`, `src/ui/screens.js` | S | DEC-014 | NEW | STRETCH | B03 |
-| DEC-081 | A11y | Safe-area insets honoured on every fixed element | `css/polish.css`, `tests/phone.test.mjs` | S | — | DUPLICATE-of UX-25 | STRETCH | B03 |
-| DEC-082 | A11y | Photosensitivity guard: no full-screen flash more than 3 per second; test the FX rates | `src/game/fx.js`, `src/game/fx3d.js`, `tests/dec-a11y.test.mjs` | S | — | NEW | MUST | B03 |
-| DEC-083 | A11y | Preload fonts; silent system-font fallback without a flash | `index.html`, `css/style.css` | S | — | DUPLICATE-of TX-09 | STRETCH | B03 |
-| DEC-084 | A11y | Number style option: 12.3k vs 12,345 | `src/ui/dom.js`, `src/ui/screens.js` | S | DEC-014 | NEW | STRETCH | B03 |
-| DEC-085 | A11y | 0.5× game speed for accessibility; the run is flagged unranked and skips submission | `src/ui/play.js`, `src/game/engine.js`, `src/main.js` | M | DEC-014 | NEW | STRETCH | B03 |
-| DEC-086 | A11y | Hero reticle size and tap tolerance options | `src/ui/herocontrols.js`, `src/ui/play.js` | S | DEC-014 | NEW | STRETCH | B03 |
-| DEC-087 | A11y | Failed network calls: one calm toast with retry; static `/api/health` 404 shows "offline" once | `src/net/api.js`, `src/main.js` | S | — | DUPLICATE-of UX-17 | STRETCH | B03 |
-| DEC-088 | A11y | Static loading skeletons for the Keep and the boards | `src/ui/screens.js`, `css/style.css` | S | — | DUPLICATE-of UX-18 | STRETCH | B03 |
-| DEC-089 | A11y | Visible focus ring on every button and card (`:focus-visible`) | `css/style.css`, `css/polish.css` | S | — | NEW | MUST | B03 |
-| DEC-090 | A11y | README Accessibility section listing every option and default | `README.md` | S | DEC-014 | NEW | STRETCH | B03 |
-| DEC-091 | A11y | Hints setting: Off/Some/All, shared by every December hint | `src/ui/screens.js`, `src/meta/profile.js` | S | DEC-014 | NEW | MUST | B03 |
+| DEC-061 | A11y | `src/ui/palette.js`: Okabe-Ito tokens for foe rings, damage text, wave strip, health bars | `src/ui/palette.js`, `src/game/render.js` | M | DEC-014 | DUPLICATE-of UX-01 | MUST ✓ | B03 |
+| DEC-062 | A11y | Pattern overlays (stripes, dots, cross-hatch) encode damage type and threat class, not colour alone | `src/ui/palette.js`, `src/game/render.js`, `src/ui/play.js` | M | DEC-061 | NEW | MUST ✓ | B03 |
+| DEC-063 | A11y | Placement ghost shows ✓/✕ glyph plus colour for valid/invalid plots | `src/game/render.js`, `src/game/render3d.js` | S | DEC-061 | NEW | STRETCH ✓ | B03 |
+| DEC-064 | A11y | Colourblind setting becomes a choice: Off, Deuteranopia, Protanopia, Tritanopia | `src/ui/palette.js`, `src/ui/screens.js`, `src/meta/profile.js` | M | DEC-061, DEC-001 | NEW | STRETCH ✓ | B03 |
+| DEC-065 | A11y | 3D health bars, selection and range rings read the same palette tokens | `src/game/render3d.js`, `src/game/units3d.js` | S | DEC-061 | NEW | MUST ✓ | B03 |
+| DEC-066 | A11y | Test: each palette ≥3:1 contrast against every biome ground; pattern ids unique per class | `tests/dec-a11y.test.mjs` | S | DEC-062 | NEW | MUST ✓ | B03 |
+| DEC-067 | A11y | Text size setting that scales HUD text separately from `uiScale` | `css/style.css`, `src/ui/screens.js`, `src/main.js` | M | DEC-014 | DUPLICATE-of UX-02 | MUST ✓ | B03 |
+| DEC-068 | A11y | High-contrast toggle for text and HUD | `css/style.css`, `css/polish.css`, `src/ui/screens.js` | M | DEC-014 | DUPLICATE-of UX-07 | MUST ✓ | B03 |
+| DEC-069 | A11y | Reduced-motion audit: every animation respects the setting and `prefers-reduced-motion` | `css/style.css`, `css/polish.css`, `src/ui/play.js` | M | DEC-015 | DUPLICATE-of UX-04 | MUST ✓ | B03 |
+| DEC-070 | A11y | Reduced motion: no count-ups, banner slides or wave-strip scrolling | `src/ui/screens.js`, `src/ui/play.js` | S | DEC-069 | NEW | STRETCH ✓ | B03 |
+| DEC-071 | A11y | Reduced motion in 3D: no camera shake, particles ×0.25, no day/night sweep | `src/game/render3d.js`, `src/game/fx3d.js` | S | DEC-069 | NEW | MUST ✓ | B03 |
+| DEC-072 | A11y | Screen-reader labels on build menu, tower card, gold/castle/wave counters | `src/ui/play.js` | M | — | NEW | MUST ✓ | B03 |
+| DEC-073 | A11y | Live region announces castle HP at 75/50/25% and boss arrival (throttled ≤1 per 3 s) | `src/ui/play.js`, `index.html` | S | DEC-072 | NEW | MUST ✓ | B03 |
+| DEC-074 | A11y | "Describe the field" button: text summary of roads, towers and next threats | `src/ui/play.js`, `src/game/autobuild.js` | M | DEC-072 | NEW | STRETCH (deferred: a spoken field summary needs a describer over roads, towers and threats; not done in B03) | B03 |
+| DEC-075 | A11y | Tooltips on every icon-only control; keyboard-focusable, tap to show | `src/ui/dom.js`, `src/ui/play.js`, `css/style.css` | M | — | DUPLICATE-of UX-12 | MUST ✓ | B03 |
+| DEC-076 | A11y | Source-contract tests for every new aria-label string | `tests/a11y.test.mjs` | S | DEC-072 | DUPLICATE-of TX-13 | MUST ✓ | B03 |
+| DEC-077 | A11y | Boss-line subtitles in a larger size | `src/ui/play.js`, `css/style.css` | S | DEC-067 | DUPLICATE-of UX-11 | STRETCH (deferred: boss lines are banners; they grow with Text size, but a separate larger subtitle style was not done in B03) | B03 |
+| DEC-078 | A11y | Per-category volume (music, effects, alerts) and a mono option | `src/game/audio.js`, `src/ui/screens.js` | M | DEC-013 | DUPLICATE-of UX-10 | STRETCH (deferred: per-category volume and mono need an audio bus split in audio.js; not done in B03) | B03 |
+| DEC-079 | A11y | Distinct audio cues for wave start, boss, breach and low castle in the alerts category | `src/game/audio.js` | S | DEC-078 | NEW | STRETCH (deferred: depends on DEC-078 (alerts category); not done in B03) | B03 |
+| DEC-080 | A11y | Damage-number size option (Small/Medium/Large) | `src/ui/play.js`, `src/ui/screens.js` | S | DEC-014 | NEW | STRETCH ✓ | B03 |
+| DEC-081 | A11y | Safe-area insets honoured on every fixed element | `css/polish.css`, `tests/phone.test.mjs` | S | — | DUPLICATE-of UX-25 | STRETCH (deferred: needs a layout-measuring browser test of every fixed element; not done in B03) | B03 |
+| DEC-082 | A11y | Photosensitivity guard: no full-screen flash more than 3 per second; test the FX rates | `src/game/fx.js`, `src/game/fx3d.js`, `tests/dec-a11y.test.mjs` | S | — | NEW | MUST ✓ | B03 |
+| DEC-083 | A11y | Preload fonts; silent system-font fallback without a flash | `index.html`, `css/style.css` | S | — | DUPLICATE-of TX-09 | STRETCH (deferred: the fonts come from Google Fonts with display=swap; self-hosting them for a preload is a separate change; not done in B03) | B03 |
+| DEC-084 | A11y | Number style option: 12.3k vs 12,345 | `src/ui/dom.js`, `src/ui/screens.js` | S | DEC-014 | NEW | STRETCH (deferred: a number-style option touches every fmt() caller; not done in B03) | B03 |
+| DEC-085 | A11y | 0.5× game speed for accessibility; the run is flagged unranked and skips submission | `src/ui/play.js`, `src/game/engine.js`, `src/main.js` | M | DEC-014 | NEW | STRETCH (deferred: 0.5× speed must be flagged unranked and kept out of every board submission; not done in B03) | B03 |
+| DEC-086 | A11y | Hero reticle size and tap tolerance options | `src/ui/herocontrols.js`, `src/ui/play.js` | S | DEC-014 | NEW | STRETCH (deferred: reticle size and tap tolerance need phone play-testing; not done in B03) | B03 |
+| DEC-087 | A11y | Failed network calls: one calm toast with retry; static `/api/health` 404 shows "offline" once | `src/net/api.js`, `src/main.js` | S | — | DUPLICATE-of UX-17 | STRETCH (deferred: network-error toasts with retry touch api.js and every caller; not done in B03) | B03 |
+| DEC-088 | A11y | Static loading skeletons for the Keep and the boards | `src/ui/screens.js`, `css/style.css` | S | — | DUPLICATE-of UX-18 | STRETCH (deferred: loading skeletons for the Keep and boards; not done in B03) | B03 |
+| DEC-089 | A11y | Visible focus ring on every button and card (`:focus-visible`) | `css/style.css`, `css/polish.css` | S | — | NEW | MUST ✓ | B03 |
+| DEC-090 | A11y | README Accessibility section listing every option and default | `README.md` | S | DEC-014 | NEW | STRETCH ✓ | B03 |
+| DEC-091 | A11y | Hints setting: Off/Some/All, shared by every December hint | `src/ui/screens.js`, `src/meta/profile.js` | S | DEC-014 | NEW | MUST ✓ | B03 |
 | DEC-092 | UX | Engine: rolling 10 s DPS per tower, gold/min and leaks per wave (no per-frame allocation) | `src/game/engine.js` | M | — | NEW | MUST | B04 |
 | DEC-093 | UX | In-run stats panel toggle: DPS, gold/min, leaks/wave, tower efficiency | `src/ui/statspanel.js`, `src/ui/play.js` | M | DEC-092 | DUPLICATE-of CL-17 | MUST | B04 |
 | DEC-094 | UX | Test: stats panel totals equal engine totals over a 10-wave headless run | `tests/dec-ux.test.mjs` | S | DEC-093 | NEW | MUST | B04 |
@@ -286,7 +286,7 @@ Do not rebuild these. December entries extend them where noted.
 | DEC-233 | Levels | Sim: 50 generated seeds — wave spread recorded; outliers rejected by the validator | `tools/sim.mjs`, `docs/sim/` | S | DEC-226, DEC-024 | NEW | MUST ✓ | B08 |
 | DEC-234 | Levels | Server: accept generated-map runs only on unranked boards (validator rejects ranked submits) | `functions/api/[[path]].js` | S | DEC-227 | NEW | MUST ✓ | B08 |
 | DEC-235 | Levels | Gauntlet stage-clear map preview with thumbnail | `src/ui/play.js`, `src/ui/screens.js` | M | DEC-223 | DUPLICATE-of GA-01 | STRETCH (deferred: GA-01 needs a new Gauntlet stage-clear screen; Gauntlet UI is outside the map work) | B08 |
-| DEC-236 | Levels | Gauntlet map pool adds the non-biome December maps (behind a date flag) | `src/game/modes.js` | S | DEC-222 | NEW | STRETCH (deferred: changes a ranked rotation; kept out so every ranked seed stays byte-identical in 1.70.3) | B08 |
+| DEC-236 | Levels | Gauntlet map pool adds the non-biome December maps (behind a date flag) | `src/game/modes.js` | S | DEC-222 | NEW | STRETCH (deferred: changes a ranked rotation; kept out so every ranked seed stays byte-identical in 1.70.5) | B08 |
 | DEC-237 | Levels | Weekly modes rotate the new maps in from a `WEEKLY_DEC_FROM` key, old weeks unchanged | `src/game/modes.js`, `tests/modes.test.mjs` | S | DEC-222 | NEW | STRETCH (deferred: same reason as DEC-236; weekly pools are unchanged) | B08 |
 | DEC-238 | Levels | Map description line names its chokepoint ("Hold the neck at mid-field") | `src/game/maps.js` | S | DEC-221 | NEW | STRETCH ✓ | B08 |
 | DEC-239 | Modes | Practice mode: unlimited gold, no board, no Renown, no Season XP; entry in `modes.js` `LOCAL_MODES` | `src/game/modes.js`, `src/ui/local.js`, `src/game/engine.js` | M | DEC-018 | DUPLICATE-of CL-32 | MUST | B09 |
@@ -312,31 +312,31 @@ Do not rebuild these. December entries extend them where noted.
 | DEC-259 | Modes | Conquest retreat keeps partial supply | `src/game/assault.js` | S | — | DUPLICATE-of CQ-04 | STRETCH | B09 |
 | DEC-260 | Modes | More Modes screen cards for Practice, Blind, Mirror with best lines | `src/ui/local.js` | S | DEC-239, DEC-243, DEC-246 | NEW | STRETCH | B09 |
 | DEC-261 | Modes | Season XP rules for the new modes (Practice gives none) | `src/meta/season.js`, `tests/season-road.test.mjs` | S | DEC-239 | NEW | MUST | B09 |
-| DEC-262 | Graphics | 3D day/night cycle per wave (sun angle and colour lerp) — visual only, Full quality | `src/game/render3d.js` | M | DEC-016 | NEW | MUST | B10 |
-| DEC-263 | Graphics | Night half of the cycle: moonlight and tower torches; never changes targeting (unlike Night Siege) | `src/game/render3d.js` | M | DEC-262 | NEW | STRETCH | B10 |
-| DEC-264 | Graphics | Test: day/night off at Light/Balanced and with Reduced motion; no engine reads it | `tests/dec-gfx.test.mjs` | S | DEC-262 | NEW | MUST | B10 |
-| DEC-265 | Graphics | Impact particles by damage type (physical sparks, fire embers, magic motes, frost shards) in 2D | `src/game/fx.js` | M | — | NEW | MUST | B10 |
-| DEC-266 | Graphics | Impact particles in 3D using pooled instanced meshes (`Fx3D` pools) | `src/game/fx3d.js` | M | DEC-265 | NEW | STRETCH | B10 |
-| DEC-267 | Graphics | Object pooling for projectiles and floating text; sim results must stay identical | `src/game/engine.js`, `src/game/fx.js` | M | — | DUPLICATE-of TX-05 | MUST | B10 |
-| DEC-268 | Graphics | Castle damage stages at 75/50/25% HP in 2D (today: two stages at 30%/60% lost) | `src/game/castle-art.js` | M | — | NEW | MUST | B10 |
-| DEC-269 | Graphics | Castle damage stages in 3D: cracks, fallen merlon, fire (today: smoke above 50%) | `src/game/render3d.js`, `src/game/models3d.js` | M | DEC-268 | NEW | MUST | B10 |
-| DEC-270 | Graphics | Wall/palisade damage stages match the castle thresholds | `src/game/castle-art.js`, `src/game/render3d.js` | S | DEC-268 | NEW | STRETCH | B10 |
-| DEC-271 | Graphics | Tower damage visuals at 50%/25% HP (soot, tilt) | `src/game/render.js`, `src/game/render3d.js` | S | — | NEW | STRETCH | B10 |
-| DEC-272 | Graphics | Test: stage function returns 0–3 at the thresholds; draw path exercised headless | `tests/dec-gfx.test.mjs` | S | DEC-268 | NEW | MUST | B10 |
-| DEC-273 | Graphics | Lazy-load 3D modules only when a 3D view starts | `src/ui/play.js`, `src/game/render3d.js` | M | — | DUPLICATE-of TX-08 | STRETCH | B10 |
-| DEC-274 | Graphics | Cull off-screen draws on the 32×20 Warrior map | `src/game/render3d.js` | S | — | DUPLICATE-of TX-07 | STRETCH | B10 |
-| DEC-275 | Graphics | 3D foam wake and 1.5 s sinking fade for ships | `src/game/render3d.js`, `src/game/naval.js` | M | — | DUPLICATE-of SS-16 | STRETCH | B10 |
-| DEC-276 | Graphics | Summary share image (canvas → PNG) with download | `src/ui/screens.js` | M | — | DUPLICATE-of UX-20 | STRETCH | B10 |
-| DEC-277 | Graphics | Hit flash on foes replaced by an outline tint under Reduced motion | `src/game/render.js` | S | DEC-069 | NEW | STRETCH | B10 |
-| DEC-278 | Graphics | Boss entrance: 1 s camera ease in 3D (skipped with Reduced motion) | `src/game/render3d.js` | S | — | NEW | STRETCH | B10 |
-| DEC-279 | Graphics | Muzzle flashes for Gatling, Cannon, Artillery in 2D | `src/game/fx.js` | S | DEC-265 | NEW | STRETCH | B10 |
-| DEC-280 | Graphics | Persistent scorch decals capped at 40, cleared each wave | `src/game/render.js`, `src/game/fx3d.js` | S | DEC-265 | NEW | STRETCH | B10 |
-| DEC-281 | Graphics | Frame-time record with all December effects at Full on a 2019 phone profile | `tools/fps.mjs` | S | DEC-266, DEC-262 | NEW | STRETCH | B10 |
-| DEC-282 | Graphics | Frostfair: snow on castle and towers in 3D during the event | `src/game/render3d.js`, `src/game/weather3d.js` | S | DEC-180 | NEW | STRETCH | B10 |
-| DEC-283 | Graphics | Light quality budget: max 60 live 2D particles; test | `src/game/fx.js`, `tests/dec-gfx.test.mjs` | S | DEC-265 | NEW | MUST | B10 |
-| DEC-284 | Graphics | Settings: "Impact effects" toggle (default on at Full) | `src/ui/screens.js` | S | DEC-265 | NEW | STRETCH | B10 |
-| DEC-285 | Graphics | Sunken City water ripples (2D cached, 3D shader-free) | `src/game/render.js`, `src/game/render3d.js` | S | DEC-194 | NEW | STRETCH | B10 |
-| DEC-286 | Graphics | Foundry furnace light flicker obeys the flash guard | `src/game/render3d.js` | S | DEC-193, DEC-082 | NEW | STRETCH | B10 |
+| DEC-262 | Graphics | 3D day/night cycle per wave (sun angle and colour lerp) — visual only, Full quality | `src/game/render3d.js` | M | DEC-016 | NEW | MUST ✓ | B10 |
+| DEC-263 | Graphics | Night half of the cycle: moonlight and tower torches; never changes targeting (unlike Night Siege) | `src/game/render3d.js` | M | DEC-262 | NEW | STRETCH ✓ | B10 |
+| DEC-264 | Graphics | Test: day/night off at Light/Balanced and with Reduced motion; no engine reads it | `tests/dec-gfx.test.mjs` | S | DEC-262 | NEW | MUST ✓ | B10 |
+| DEC-265 | Graphics | Impact particles by damage type (physical sparks, fire embers, magic motes, frost shards) in 2D | `src/game/fx.js` | M | — | NEW | MUST ✓ | B10 |
+| DEC-266 | Graphics | Impact particles in 3D using pooled instanced meshes (`Fx3D` pools) | `src/game/fx3d.js` | M | DEC-265 | NEW | STRETCH ✓ | B10 |
+| DEC-267 | Graphics | Object pooling for projectiles and floating text; sim results must stay identical | `src/game/engine.js`, `src/game/fx.js` | M | — | DUPLICATE-of TX-05 | MUST ✓ | B10 |
+| DEC-268 | Graphics | Castle damage stages at 75/50/25% HP in 2D (today: two stages at 30%/60% lost) | `src/game/castle-art.js` | M | — | NEW | MUST ✓ | B10 |
+| DEC-269 | Graphics | Castle damage stages in 3D: cracks, fallen merlon, fire (today: smoke above 50%) | `src/game/render3d.js`, `src/game/models3d.js` | M | DEC-268 | NEW | MUST ✓ | B10 |
+| DEC-270 | Graphics | Wall/palisade damage stages match the castle thresholds | `src/game/castle-art.js`, `src/game/render3d.js` | S | DEC-268 | NEW | STRETCH ✓ | B10 |
+| DEC-271 | Graphics | Tower damage visuals at 50%/25% HP (soot, tilt) | `src/game/render.js`, `src/game/render3d.js` | S | — | NEW | STRETCH ✓ | B10 |
+| DEC-272 | Graphics | Test: stage function returns 0–3 at the thresholds; draw path exercised headless | `tests/dec-gfx.test.mjs` | S | DEC-268 | NEW | MUST ✓ | B10 |
+| DEC-273 | Graphics | Lazy-load 3D modules only when a 3D view starts | `src/ui/play.js`, `src/game/render3d.js` | M | — | DUPLICATE-of TX-08 | STRETCH (deferred: play.js and assault.js use Renderer3D for instanceof checks throughout; three.js itself already loads lazily (loadThree). Splitting the 3D modules out needs that refactor and a device check; not done in B10) | B10 |
+| DEC-274 | Graphics | Cull off-screen draws on the 32×20 Warrior map | `src/game/render3d.js` | S | — | DUPLICATE-of TX-07 | STRETCH (deferred: culling on the Warrior map needs 3D profiling on a phone, and headless Chrome has no WebGL; not done in B10) | B10 |
+| DEC-275 | Graphics | 3D foam wake and 1.5 s sinking fade for ships | `src/game/render3d.js`, `src/game/naval.js` | M | — | DUPLICATE-of SS-16 | STRETCH (deferred: a ship's wake and sinking fade need 3D tuning on Sea Siege maps that cannot be checked without WebGL; not done in B10) | B10 |
+| DEC-276 | Graphics | Summary share image (canvas → PNG) with download | `src/ui/screens.js` | M | — | DUPLICATE-of UX-20 | STRETCH (deferred: a share image is a new summary-screen feature (canvas to PNG, download and share), not an in-run effect; not done in B10) | B10 |
+| DEC-277 | Graphics | Hit flash on foes replaced by an outline tint under Reduced motion | `src/game/render.js` | S | DEC-069 | NEW | STRETCH ✓ | B10 |
+| DEC-278 | Graphics | Boss entrance: 1 s camera ease in 3D (skipped with Reduced motion) | `src/game/render3d.js` | S | — | NEW | STRETCH (deferred: a boss camera ease has to agree with the chase, wall and keyboard-aim cameras and cannot be checked without WebGL; not done in B10) | B10 |
+| DEC-279 | Graphics | Muzzle flashes for Gatling, Cannon, Artillery in 2D | `src/game/fx.js` | S | DEC-265 | NEW | STRETCH ✓ | B10 |
+| DEC-280 | Graphics | Persistent scorch decals capped at 40, cleared each wave | `src/game/render.js`, `src/game/fx3d.js` | S | DEC-265 | NEW | STRETCH ✓ | B10 |
+| DEC-281 | Graphics | Frame-time record with all December effects at Full on a 2019 phone profile | `tools/fps.mjs` | S | DEC-266, DEC-262 | NEW | STRETCH (deferred: the 2D probe ships (tools/fps.mjs, 4x CPU, 390x844); a 3D record at Full needs WebGL and a 2019 phone) | B10 |
+| DEC-282 | Graphics | Frostfair: snow on castle and towers in 3D during the event | `src/game/render3d.js`, `src/game/weather3d.js` | S | DEC-180 | NEW | STRETCH (deferred: needs DEC-180 (Frostfair Winter Watch, B06 factions), not built yet) | B10 |
+| DEC-283 | Graphics | Light quality budget: max 60 live 2D particles; test | `src/game/fx.js`, `tests/dec-gfx.test.mjs` | S | DEC-265 | NEW | MUST ✓ | B10 |
+| DEC-284 | Graphics | Settings: "Impact effects" toggle (default on at Full) | `src/ui/screens.js` | S | DEC-265 | NEW | STRETCH ✓ | B10 |
+| DEC-285 | Graphics | Sunken City water ripples (2D cached, 3D shader-free) | `src/game/render.js`, `src/game/render3d.js` | S | DEC-194 | NEW | STRETCH (deferred: needs DEC-194 (Sunken City, B07 biomes), not built yet) | B10 |
+| DEC-286 | Graphics | Foundry furnace light flicker obeys the flash guard | `src/game/render3d.js` | S | DEC-193, DEC-082 | NEW | STRETCH (deferred: needs DEC-193 (Clockwork Foundry, B07 biomes), not built yet) | B10 |
 | DEC-287 | Heroes | Hero classes for Classic Hero Mode: Ranger, Engineer, Mage as a passive + one cooldown ability | `src/ui/herocontrols.js`, `src/game/engine.js`, `src/data/balance.js` | L | DEC-018 | NEW | STRETCH | B11 |
 | DEC-288 | Heroes | Ranger: Volley (5 arrows, cd 20 s) — distinct from the Arrow Rain castle art (no stacking) | `src/data/balance.js`, `src/game/engine.js` | M | DEC-287 | NEW | STRETCH | B11 |
 | DEC-289 | Heroes | Engineer: Instant Repair (one tower to full, cd 40 s); Mend art excluded when picked | `src/data/balance.js`, `src/game/engine.js` | M | DEC-287 | NEW | STRETCH | B11 |
@@ -518,6 +518,7 @@ Each batch is shippable on its own and must leave `npm test` (and `npm run check
 - **Save-format impact:** Adds a11y settings (colourblind becomes an enum: migration maps `true`→`deuteranopia`).
 - **Sim impact:** None.
 - **Server impact:** None.
+- **Status (v1.70.2):** shipped DEC-061, 062, 065–069, 071–073, 075, 076, 082, 089, 091 (all 15 MUST) and DEC-063, 064, 070, 080, 090 (STRETCH); DEC-074, 077–079, 081, 083–088 deferred. Profile v3→v4 turns `settings.colorblind` into a palette id (`true`→`deuteranopia`; fixture `profile-1.70.1`) and adds `textSize`, `highContrast`, `hints`, `dmgSize`. Sim unchanged (no balance change; the engine's `hit` event only gained the damage `type`). For later batches: colours that carry meaning come from `paletteFor()` / `renderer.pal` in `src/ui/palette.js` (patterns through the cached `patternFor()`, never `createPattern` per frame); gate every hint with `hintOn(settings, 'field'|'tip')` from `src/ui/a11y.js` (renderers: `this.hints !== 'off'`); ask `motionReduced(settings)`, never `settings.reducedMotion`; big flashes go through `FlashGuard` (`src/game/fx.js`); new icon-only controls need an `aria-label` (tips.js shows it); screen-reader lines go through `PlaySession.sr.say()`.
 
 ### B04 · In-run clarity
 
@@ -558,7 +559,7 @@ Each batch is shippable on its own and must leave `npm test` (and `npm run check
 - **Save-format impact:** Profile stores last forged codes (small list, default empty).
 - **Sim impact:** YES: per-map and 50-seed generator sims.
 - **Server impact:** YES: validator rejects generated-map runs on ranked boards.
-- **Status (v1.70.3):** shipped all 17 MUST (DEC-207, 208, 210, 211, 213, 216, 217, 220–223, 225–228, 233, 234) and STRETCH DEC-209, 215, 218, 224, 229, 230, 231, 238: ten new fields (`DEC_MAPS` in `src/game/maps.js`), `chokepoints(map)`, the Forge (`src/game/mapgen.js`, `src/ui/forge.js`, mode `forge`, Realm only). Deferred: DEC-212, 214, 219, 232, 235, 236, 237 (reasons in the rows). Profile v3→v4 adds `forged` (fixture `profile-1.70.1`; if another batch also takes v4, renumber `profile3to4` in `src/core/migrate.js`). Sims in `docs/sim/RESULTS.md` (DEC-222, DEC-233): every field within 20% of Meadow at keep 0 and 2; the 50-seed forge sweep averages the same as Meadow over 50 seeds. Server: `POST runs` refuses map `forge` outside mode `forge` (`generatedRunReason`). For later batches: a map's `look`/`decor` repaint only the first land; B07 can give the sky, foundry and sunken fields their biome rules by id (`cloudbridge`, `windspire`, `steps`, `gearworks`, `crucible`, `drowned`, `coral`).
+- **Status (v1.70.5):** shipped all 17 MUST (DEC-207, 208, 210, 211, 213, 216, 217, 220–223, 225–228, 233, 234) and STRETCH DEC-209, 215, 218, 224, 229, 230, 231, 238: ten new fields (`DEC_MAPS` in `src/game/maps.js`), `chokepoints(map)`, the Forge (`src/game/mapgen.js`, `src/ui/forge.js`, mode `forge`, Realm only). Deferred: DEC-212, 214, 219, 232, 235, 236, 237 (reasons in the rows). Profile v4→v5 adds `forged` (`profile4to5`, fixture `profile-1.70.4`). Sims in `docs/sim/RESULTS.md` (DEC-222, DEC-233): every field within 20% of Meadow at keep 0 and 2; the 50-seed forge sweep averages the same as Meadow over 50 seeds. Server: `POST runs` refuses map `forge` outside mode `forge` (`generatedRunReason`). For later batches: a map's `look`/`decor` repaint only the first land; B07 can give the sky, foundry and sunken fields their biome rules by id (`cloudbridge`, `windspire`, `steps`, `gearworks`, `crucible`, `drowned`, `coral`).
 
 ### B09 · Modes
 
@@ -575,6 +576,7 @@ Each batch is shippable on its own and must leave `npm test` (and `npm run check
 - **Save-format impact:** None.
 - **Sim impact:** None (visual only; pooling must not change sim results — assert).
 - **Server impact:** None.
+- **Status (v1.70.4):** shipped DEC-262, 264, 265, 267, 268, 269, 272, 283 (all 8 MUST) and DEC-263, 266, 270, 271, 277, 279, 280, 284 (STRETCH); DEC-273–276, 278, 281, 282, 285, 286 deferred (reasons in the table). No profile change (the new `impactFx` setting arrives through `SETTINGS_SCHEMA` defaults). Sim unchanged (avg 48.5 on main and on the branch, `docs/sim/RESULTS.md`; `tests/dec-gfx.test.mjs` also runs a seeded game with every effect attached and with the old projectile loop, and gets identical results). `DEC_FLAGS.extras3d` is now on (Full only). For later batches: damage stages in `src/game/damage-stages.js` (`castleStage`, `towerStage`, `CASTLE_LOOK`); the day/night curve in `src/game/daynight.js` (`hourForWave`, `sampleDay`, `DayClock`; `Renderer3D.dayNight` gates on `caps.dayNight` and skips Night Siege); 2D impacts `fx.impact(x, y, kind, power)` with `impactKind({ type, tower, poison })`, `fx.muzzle`, `fx.scorch`/`clearScorch`, caps `IMPACT_CAP`/`PART_CAP` (Light: 60 impacts inside the old 140 total); 3D `fx3.impact`, `fx3.torches`, `fx3.clearScorch` (gate on `caps.decExtras`); FX takes `fx.pal` and a presentation-only `fx.rand`; `renderer.highContrast`; `tools/fps.mjs` for frame times.
 
 ### B11 · Hero classes
 

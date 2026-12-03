@@ -2,6 +2,7 @@
 // snow for Frostfair, bats for the Haunted Siege, petals, leaves, fireflies, stars, rain...). It sits under the menus,
 // never catches a tap, idles at ~30 fps, and stops completely while a run is on screen, the tab is hidden, or the player
 // has picked Reduced motion or Light graphics.
+import { motionReduced } from './a11y.js';
 const TAU = Math.PI * 2;
 const EMOJI = { bats: '🦇', leaves: '🍁', greenleaves: '🍃', hearts: '💗', petals: '🌸' };
 
@@ -106,7 +107,7 @@ function frame(t) {
 
 function want(profile) {
   const s = profile?.settings || {};
-  if (s.reducedMotion || s.quality === 'low') return false;
+  if (motionReduced(s) || s.quality === 'low') return false;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
   return true;
 }
