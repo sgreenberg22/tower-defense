@@ -112,7 +112,7 @@ export function planWave(w, seed, opts = {}) {
       const e = ENEMIES[t];
       // Older types fade a little as waves go on; grunts never vanish.
       const age = Math.max(0, w - e.unlock);
-      const boost = (th && th.types.includes(t) ? th.boost : 1) * (opts.favor && opts.favor.includes(t) ? opts.favorBoost || 1 : 1);   // a warlord's favored foes
+      const boost = (th && th.types.includes(t) ? th.boost : 1) * (opts.favor && opts.favor.includes(t) ? opts.favorBoost || 1 : 1) * (opts.flyBoost && e.air ? opts.flyBoost : 1);   // a warlord's favored foes; v1.70.6: a Sky Islands field's flyers
       // A March's native foe is a steady presence (about a sixth of the field), however rare it is elsewhere.
       if (t === mf) return boost * Math.max(e.weight * MARCH_BOOST, MARCH_WEIGHT);
       if (t === sc) return boost * Math.max(e.weight * SCOUT_BOOST, 3);

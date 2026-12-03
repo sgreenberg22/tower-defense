@@ -9,6 +9,13 @@ export const EN = {
   'settings.tab.access': 'Accessibility',
   'settings.tab.account': 'Account',
   'settings.keys': 'Keyboard: Space starts the wave, P pauses, V changes the view, B opens the foe guide, H or ? lists every key. Arrows move a plot cursor, Enter builds there.',
+  // v1.70.6 (B07): the December biomes
+  'biome.road': 'road {n}', 'biome.flight': 'flight {n}', 'biome.flooded': '{what} flooded', 'biome.movesNext': 'Moves next wave', 'biome.leftWaves': 'Moves in {n} waves',
+  'biome.floodNext': 'Flood next wave', 'biome.floodNextSmall': 'Drowned plots go silent', 'biome.dry': 'Dry streets', 'biome.floodIn': 'Floods in {n} waves', 'biome.floodedNow': 'Flooded: plots there are silent',
+  'biome.plated': 'Plated foes +{pct}%', 'biome.platedSmall': 'Mages burst plating twice as fast', 'biome.gustIn': 'Gust in {n}s', 'biome.skySmall': 'Flyers lead the horde', 'biome.flyersLead': 'Flyers lead',
+  'biome.risingT': 'The water is rising', 'biome.risingS': 'The flood moves next wave: see the striped ground', 'biome.shiftT': 'The flood has moved', 'biome.shiftS': 'Towers in the water are silent: the wavy ground',
+  'biome.gustWarn': 'A gust is coming. Flyers will be pushed back.', 'biome.gustToast': 'A gust throws the flyers back', 'biome.stripFlood': 'the flood moves',
+  'biome.silent': 'Silent: standing in the flood',
   'graphics.low': 'Light',
   'graphics.med': 'Balanced',
   'graphics.high': 'Full',

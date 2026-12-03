@@ -1,0 +1,20 @@
+{
+ "_note": "sha1 of planWave(w, seed) for w=1..150 plus a few option sets (ascension, swarm, double, march), computed on v1.70.5 (before the December biomes). tests/dec-biomes.test.mjs recomputes them: the wave cycle and every existing seed must stay byte-identical.",
+ "digests": {
+  "daily-2026-12-02": "b40e6a2c090498bb7de1d8346ac16d778ad9a0db",
+  "daily-2026-11-05": "e3a3da9b2cd09927adfb1d4ac6d17a2457ca2020",
+  "daily-2027-01-15": "a4a1f971db0ec6cbed3750f9e2ad26b164a1669c",
+  "seed-x": "6c47e5446661c836e1980defa9a36acfc2e77e95",
+  "sim0": "f88f12525ec27eccb25c1ff6001f290591c1ff17",
+  "sim1": "7d018227adae24de2a9dccb3e60394dbf8c9b29a",
+  "x": "50074bcb1c2fc0649671a75e2361a1b680a0f77d",
+  "warfront-2026-12-01:ravine": "0d7559598f6002875ca000fcda7a2eae1deef627",
+  "challenge-abc": "5d94d267c65b0844c3b2660f047c554f665e6377",
+  "run-12345": "e45a42437d9dd14f4973d2dc09e2b46da79da605",
+  "daily-2027-02-10": "0b68d196188a10b6c60d720766df9768373bf3d2",
+  "laststand-2026-12": "c57c0f9c4c7fe12f4f22a763aa989ccacb0a995f",
+  "endurance-2026-12": "3edc408d03dc4aba5a0a0852fcd2ebeae645a32c",
+  "sprint-2026-12": "1f7dace7c318d8112051cc9adcba2136954400ae",
+  "warfront-2026-12": "ffeecdd90f22136409b20c30b0dbf826d9e8b18f"
+ }
+}

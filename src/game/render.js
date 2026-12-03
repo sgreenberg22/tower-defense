@@ -8,6 +8,7 @@ import { INK, TAU, roundRect, star, shade, easeOutBack, clamp01, angleLerp } fro
 import { drawEnemySprite, drawSoldierSprite, drawHero } from './sprites.js';
 import { drawTroopSprite } from './troop-sprites.js';
 import { drawChampGround, drawChampShots2D } from './champion-draw.js';
+import { drawFloodLayer, drawGustWarn, drawSilentTower, drawPlatingRing, drawPlatingBar } from './biome-draw.js';   // v1.70.6 (B07)
 import { drawCastleBody, drawPalisade } from './castle-art.js';
 import { castleStage, towerStage, towerLook, CASTLE_LOOK, SMOKE_ALPHA } from './damage-stages.js';
 import { paintGround, paintRoads, paintCamps, paintProps, drawTreeV2, paintSea, paintLandings, paintDecorWater, drawDecorTree, paintConveyor } from './scenery.js';
@@ -415,6 +416,7 @@ export class Renderer {
     if (fx.scorches.length) this.drawScorches(fx);   // DEC-280: shell scorch marks on the ground, under everything
     this.drawCloudShadows(game);
     this.drawPlots(game, ui);
+    if (game.decBiome === 'sunken') drawFloodLayer(this, game);   // v1.70.6 (DEC-188/189): the flood, and the one-wave warning of the next
     if (this.hints !== 'off') drawPathFlow(ctx, ts, game, this.time);   // which way the horde comes, between waves
     if (game.champ) drawChampGround(ctx, ts, game, this.time);   // Warrior mode: your ring, swings and the lock
 
@@ -518,6 +520,7 @@ export class Renderer {
 
     // FX layers
     this.drawFx(fx);
+    if (game.decBiome === 'sky') drawGustWarn(this, game);   // v1.70.6 (DEC-185)
     this.drawAmbient(game);
 
     // Ghost tower
@@ -965,6 +968,7 @@ export class Renderer {
       ctx.strokeStyle = '#f2b33d'; ctx.lineWidth = ts * 0.04;
       ctx.beginPath(); ctx.moveTo(-ts * 0.1, -ts * 0.55); ctx.lineTo(ts * 0.02, -ts * 0.4); ctx.lineTo(-ts * 0.04, -ts * 0.38); ctx.lineTo(ts * 0.1, -ts * 0.24); ctx.stroke();
     }
+    if (!t.ghost && game?.decBiome === 'sunken' && game.towerFlooded(t)) drawSilentTower(ctx, ts, this.pal, this.time, this.reduced);   // v1.70.6 (DEC-190): drowned = silent, drawn with water round its foot
     if (!t.ghost) {
       this.tierPips(t, ts * 0.47);
       if (t.hp < t.maxHp) this.bar(-ts * 0.3, ts * 0.25, ts * 0.6, t.hp / t.maxHp, '#7fb24a');
@@ -1152,7 +1156,8 @@ export class Renderer {
     if (corpse) return;
     // Status overlays (unflipped)
     ctx.save(); ctx.translate(x, y - fly);
-    if (e.shield > 0) { ctx.strokeStyle = 'rgba(160,120,255,0.8)'; ctx.lineWidth = ts * 0.03; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 1.1, 0, TAU); ctx.stroke(); }
+    if (e.plated && e.shield > 0) drawPlatingRing(ctx, s, this.pal, e.shield / e.plated);   // v1.70.6: Foundry plating is an eight-sided ring
+    else if (e.shield > 0) { ctx.strokeStyle = 'rgba(160,120,255,0.8)'; ctx.lineWidth = ts * 0.03; ctx.beginPath(); ctx.arc(0, -s * 0.3, s * 1.1, 0, TAU); ctx.stroke(); }
     if (e.vanguard) { ctx.fillStyle = '#ffb347'; ctx.font = `900 ${Math.max(10, ts * 0.26)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('»', 0, -s * 1.25); }
     const P = this.pal;
     if (P.cb) {   // colourblind palettes: a ring shape for the foe's class at its feet, and a pattern for each status
@@ -1184,10 +1189,15 @@ export class Renderer {
     if (e.bounty) { ctx.font = `${Math.max(11, ts * 0.3)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('💰', 0, -s * 2.1 - ts * 0.1); }
     if (e.weakT > 0) { ctx.strokeStyle = `rgba(255,110,60,${0.6 + 0.4 * Math.sin(this.time * 12)})`; ctx.lineWidth = Math.max(2, ts * 0.05); ctx.beginPath(); ctx.arc(0, -s * 0.6, s * 0.7, 0, TAU); ctx.stroke(); }
     if (e.cmdrMarkT > 0) { ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = Math.max(2, ts * 0.04); ctx.setLineDash([ts * 0.1, ts * 0.07]); ctx.beginPath(); ctx.ellipse(0, s * 0.05, s * 1.15, s * 0.45, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
+    if (e.plated && e.shield > 0 && e.shield < e.plated && e.hp >= e.maxHp && !e.boss && !e.champion) {   // plating that has been hit shows its bar even on a foe with full health
+      const w = Math.max(ts * 0.5, s * 1.6);
+      drawPlatingBar(ctx, ts, this.pal, -w / 2, -s * 1.6 - ts * 0.05, w, e.shield / e.plated);
+    }
     if (e.hp < e.maxHp || e.boss || e.champion) {
       const w = e.boss ? ts * 1.4 : e.champion ? ts * 1.1 : Math.max(ts * 0.5, s * 1.6);
       this.bar(-w / 2, -s * (e.boss ? 1.95 : 1.6) - ts * 0.05, w, e.hp / e.maxHp, e.boss ? P.boss : e.champion ? P.champion : P.hpHigh);
-      if (e.shield > 0) { ctx.fillStyle = '#b79bff'; ctx.fillRect(-w / 2, -s * (e.boss ? 1.95 : 1.6) - ts * 0.05, w * Math.min(1, e.shield / e.maxHp), Math.max(2, ts * 0.03)); }
+      if (e.plated && e.shield > 0) drawPlatingBar(ctx, ts, this.pal, -w / 2, -s * (e.boss ? 1.95 : 1.6) - ts * 0.05 - Math.max(4, ts * 0.06), w, e.shield / e.plated);
+      else if (e.shield > 0) { ctx.fillStyle = '#b79bff'; ctx.fillRect(-w / 2, -s * (e.boss ? 1.95 : 1.6) - ts * 0.05, w * Math.min(1, e.shield / e.maxHp), Math.max(2, ts * 0.03)); }
     }
     ctx.restore();
   }

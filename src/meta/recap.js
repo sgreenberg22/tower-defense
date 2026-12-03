@@ -3,6 +3,7 @@
 import { ENEMIES, RECAP, ASCENSION, MODIFIERS } from '../data/balance.js';
 import { planWave } from '../game/waves.js';
 import { buildMap, MAPS } from '../game/maps.js';
+import { floodEpoch, floodState } from '../game/biomes.js';
 import { siegeScore, sprintMinSeconds, SPRINT, SPRINT_LEVELS, SPRINT_LEVEL_IDS, GAUNTLET, gauntletMap, gauntletStage, gauntletStart, LASTSTAND, ENDURANCE } from '../game/modes.js';
 import { warlordById, warfrontSetup } from '../game/living.js';
 import { seasonKey, periodBounds, prevSeasonKey } from '../core/rng.js';
@@ -86,7 +87,7 @@ export function waveStrip(game, n = RECAP.strip) {
     const wave = game.wave + i;
     const plan = i === 0 && game.nextPlan ? game.nextPlan : planWave(wave, game.seed, game.waveOpts());
     const prof = planProfile(plan);
-    out.push({ wave, kind: planKind(prof), ...prof });
+    out.push({ wave, kind: planKind(prof), ...prof, ...(game.decBiome === 'sunken' && floodEpoch(wave) !== floodEpoch(wave - 1) && floodState(game.map, game.seed, wave).flooded.length ? { flood: true } : {}) });   // v1.70.6: a wave where the flood moves
   }
   return out;
 }
