@@ -22,6 +22,13 @@ import { T } from './maps.js';
 import { biomeIndex } from './waves.js';
 import { drawChampGround } from './champion-draw.js';
 import { Biome3D, surroundFor } from './biome3d.js';   // v1.70.6 (B07)
+import { lookFor } from './look3d.js';
+import { Sky3D } from './sky3d.js';
+import { buildLand } from './land3d.js';
+import { paintBoard3D, countryTile } from './ground3d.js';
+import { waterMaterial, waterTiles } from './water3d.js';
+import { bake, clearBakeCache } from './bake3d.js';
+import { WIND, rngOf, sway, broadleaf, pine, deadTree, cactus, stack, column, rock, foundation } from './flora3d.js';
 import { drawFloodLayer, drawGustWarn } from './biome-draw.js';
 import { INK, TAU, shade, roundRect } from './draw-util.js';
 
@@ -42,23 +49,6 @@ export const TILTS = [
 // Your siege engines in an attack, drawn with the horde's own engine models.
 const ENGINE_LOOK = { ram: 'ram', tower: 'siegetower', catapult: 'mangonel', bombard: 'mangonel', mantlet: 'pavise' };
 
-const SKIES = [
-  { top: '#6fb2ea', horizon: '#e4f2d6' },   // meadow
-  { top: '#82bde8', horizon: '#f6e3b0' },   // dunes
-  { top: '#9cc7e8', horizon: '#eef7fb' },   // frost
-  { top: '#241818', horizon: '#74463a' },   // ash
-  { top: '#10151f', horizon: '#3a4660' },   // shadow
-];
-
-const LIGHTS = [
-  { amb: ['#ffffff', 1.3], sun: ['#fff3dc', 1.5], fog: [38, 190], shadow: 0.3 },     // meadow
-  { amb: ['#fff0d0', 1.35], sun: ['#ffe2a8', 1.6], fog: [34, 170], shadow: 0.32 },   // dunes
-  { amb: ['#e6f2ff', 1.5], sun: ['#dbeaff', 1.1], fog: [26, 140], shadow: 0.22 },    // frost
-  { amb: ['#ffd4c4', 1.0], sun: ['#ff8a50', 1.05], fog: [22, 120], shadow: 0.4 },   // ash
-  { amb: ['#9fb0ff', 0.75], sun: ['#8ea0ff', 0.6], fog: [18, 100], shadow: 0.35 },   // shadow
-];
-
-const rngOf = (seed) => { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
 // ---------- upright sprites with real depth ----------
@@ -157,6 +147,8 @@ export class Renderer3D extends Renderer {
     this.ground = document.createElement('canvas'); this.gctx = this.ground.getContext('2d');
     this.R = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, powerPreference: 'high-performance' });
     this.R.outputColorSpace = THREE.SRGBColorSpace;
+    this.R.toneMapping = THREE.NeutralToneMapping; this.R.toneMappingExposure = 1;   // keeps colours true, rolls off the highlights
+    this.waterTime = { value: 0 }; this.waterDim = { value: 1 };
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(46, 1, 0.5, 700);
     this.pickCam = new THREE.PerspectiveCamera(46, 1, 0.5, 700);
@@ -166,6 +158,7 @@ export class Renderer3D extends Renderer {
     this.amb = new THREE.AmbientLight(0xffffff, 1.35); this.scene.add(this.amb);
     this.hemi = new THREE.HemisphereLight(0xcfe6ff, 0x5a7040, 0.7); this.scene.add(this.hemi);   // sky above, grass bounce below: tops lit, sides shaded
     this.sun = new THREE.DirectionalLight(0xfff3dc, 1.4); this.scene.add(this.sun, this.sun.target);
+    this.rim = new THREE.DirectionalLight(0x9fc4ff, 0); this.scene.add(this.rim, this.rim.target);   // back light: picks out silhouettes
     this.R.shadowMap.type = THREE.PCFSoftShadowMap;
     // If the phone reclaims the GPU (memory pressure, app switch), don't die with a frozen frame: tell the play screen.
     this.lost = false;
@@ -356,18 +349,16 @@ export class Renderer3D extends Renderer {
   resetZoom(game) { this.zoom = 1; this.pan = { x: 0, z: 0 }; this.fitCamera(game); }
   settleSky(game) { clearTimeout(this._skyT); this._skyT = setTimeout(() => { this.orbiting = false; try { this.fitSky(game); } catch {} }, 250); }
 
-  // A horizon haze behind everything, lined up with where the camera's horizon falls on screen.
-  fitSky(game) {
-    const bi = (game.biomeIdx ? game.biomeIdx() : biomeIndex(game.wave)), S = SKIES[bi] || SKIES[0];
-    const far = this.isWall || this.chaseOn ? new THREE.Vector3().setFromMatrixPosition(this.camera.matrixWorld).add(new THREE.Vector3(0, 0, 0).setFromMatrixColumn(this.camera.matrixWorld, 2).multiplyScalar(-1).setY(0).normalize().multiplyScalar(1e5)).project(this.camera) : new THREE.Vector3(this.cam.cx, 0, -1e5).project(this.camera);
-    const hy = Math.min(1, Math.max(0, (1 - far.y) / 2));            // 0 = top of screen
-    const c = document.createElement('canvas'); c.width = 4; c.height = 256;
-    const g = c.getContext('2d'), grad = g.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, S.top); grad.addColorStop(Math.max(0.01, Math.min(0.99, hy)), S.horizon); grad.addColorStop(1, S.horizon);
-    g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    this.scene.background?.dispose?.(); this.scene.background = tex;
-    this.skyBi = bi;
+  // The sky is a painted dome in the scene (sky3d.js); this only notes which land it was painted for.
+  fitSky(game) { this.skyBi = (game.biomeIdx ? game.biomeIdx() : biomeIndex(game.wave)); }
+
+  // The 3D view paints the board its own way (ground3d.js) over the classic painting.
+  buildBg(game) {
+    const before = this.bgKey;
+    super.buildBg(game);
+    if (this.bgKey === before || typeof document === 'undefined') return;
+    const bi = (game.biomeIdx ? game.biomeIdx() : biomeIndex(game.wave)), B = this.biome(game);
+    paintBoard3D(this.bg, game.map, this.ts, B, bi, lookFor(game, bi, B, !!this.theme?.ground));
   }
 
   // ---------- projection (world tile -> screen px) ----------
@@ -424,106 +415,74 @@ export class Renderer3D extends Renderer {
     if (key === this.worldKey) return;
     this.worldKey = key;
     this.disposeWorld();
-    const m = game.map, cols = m.cols, rows = m.rows, grp = new THREE.Group(), S = SKIES[bi] || SKIES[0];
+    const m = game.map, cols = m.cols, rows = m.rows, grp = new THREE.Group();
+    const L = this.look3d = lookFor(game, bi, B, !!this.theme?.ground);
     const rnd = rngOf(hashStr(key));
-    const grass = new THREE.Color(B.grass).multiplyScalar(0.9);
-    this.scene.fog = new THREE.Fog(new THREE.Color(S.horizon), 38, 190);
-    // the open country around the board
-    const sur = surroundFor(game.decBiome);   // v1.70.6: a December field is ringed by its own ground (cloud sea, iron floor, drowned plain), not a meadow
-    const big = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshLambertMaterial(sur ? { color: new THREE.Color(sur.color), map: sur.textured ? fieldTexture(THREE, bi) : null } : { color: grass, map: fieldTexture(THREE, bi) }));
-    big.rotation.x = -Math.PI / 2; big.position.set(cols / 2, -0.04, rows / 2); grp.add(big);
-    // the board itself
-    this.mapMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    this.scene.fog = new THREE.Fog(new THREE.Color(L.haze), 30, 150);
+    this.scene.background = new THREE.Color(L.haze);
+    const sur = surroundFor(game.decBiome);   // v1.70.6: which December fields have no hamlet
+    // the board itself: lit like the land around it, its ragged rim melting into the turf
+    this.mapMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0, transparent: true, alphaTest: 0.02 });
     const mapMesh = new THREE.Mesh(new THREE.PlaneGeometry(cols, rows), this.mapMat);
-    mapMesh.rotation.x = -Math.PI / 2; mapMesh.position.set(cols / 2, 0, rows / 2); grp.add(mapMesh);
+    mapMesh.rotation.x = -Math.PI / 2; mapMesh.position.set(cols / 2, 0, rows / 2); mapMesh.receiveShadow = true; mapMesh.renderOrder = -1; grp.add(mapMesh);
+    this._bgSeen = '';
     this.ovMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false });
     const ov = new THREE.Mesh(new THREE.PlaneGeometry(cols, rows), this.ovMat);
-    ov.rotation.x = -Math.PI / 2; ov.position.set(cols / 2, 0.015, rows / 2); grp.add(ov);
+    ov.rotation.x = -Math.PI / 2; ov.position.set(cols / 2, 0.015, rows / 2); ov.renderOrder = 1; grp.add(ov);
     this.ground.width = cols * this.gts; this.ground.height = rows * this.gts;
     this.ovMat.map?.dispose?.(); this.ovTex = new THREE.CanvasTexture(this.ground); this.ovTex.colorSpace = THREE.SRGBColorSpace; this.ovMat.map = this.ovTex; this.ovMat.needsUpdate = true;
     // raised terraces become real blocks
     const highs = []; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (m.tileAt(x, y) === T.HIGH) highs.push([x, y]);
     if (highs.length) {
-      const side = new THREE.MeshLambertMaterial({ color: 0xa39a88, map: this.kit.tex('stone') }), topM = new THREE.MeshLambertMaterial({ color: new THREE.Color(shade(B.grass, 0.14)), map: fieldTexture(THREE, bi, 1) });
+      const turfTex = new THREE.CanvasTexture(countryTile(L)); turfTex.colorSpace = THREE.SRGBColorSpace; turfTex.repeat.set(0.125, 0.125);
+      const side = new THREE.MeshLambertMaterial({ color: new THREE.Color(L.kerb), map: this.kit.tex('stone') }), topM = new THREE.MeshLambertMaterial({ color: '#ffffff', map: turfTex });
       const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.94, 0.45, 0.94), [side, side, topM, side, side, side], highs.length);
       const mx = new THREE.Matrix4();
       highs.forEach(([x, y], i) => { mx.makeTranslation(x + 0.5, 0.225, y + 0.5); im.setMatrixAt(i, mx); });
-      grp.add(im);
+      im.castShadow = im.receiveShadow = true; grp.add(im);
     }
     // a coast: open sea runs off the board's seaward edges to the horizon
     const sea = m.sea ? seaRects(m) : [];
     const wetAt = (x, z, pad = 0) => sea.some(([x0, z0, x1, z1]) => x > x0 - pad && x < x1 + pad && z > z0 - pad && z < z1 + pad);
     this.seaParts = null;
-    addBoardEdge(THREE, grp, this.kit, cols, rows, B, bi, rnd, m, wetAt);
-    // terrain detail: a fine grain of blades, pebbles and soil multiplied over the painted board, and 3D grass tufts
-    if (typeof document !== 'undefined') {
-      const dm = new THREE.MeshBasicMaterial({ map: detailTexture(THREE, cols, rows), transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true, fog: false });
-      const det = new THREE.Mesh(new THREE.PlaneGeometry(cols, rows), dm); det.rotation.x = -Math.PI / 2; det.position.set(cols / 2, 0.006, rows / 2); det.renderOrder = 0; grp.add(det);
+    // water: pools on the field, and the open sea where there is a coast
+    const wetTile = (x, y) => x < 0 || y < 0 || x >= cols || y >= rows ? false : m.tileAt(x, y) === T.WATER;
+    const pools = [], brine = [];
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (wetTile(x, y) && !L.floating) (m.isSea?.(x, y) ? brine : pools).push([x, y]);
+    if (pools.length) grp.add(waterTiles(THREE, waterMaterial(THREE, L, 'tiles', { time: this.waterTime, dim: this.waterDim, cols, rows }), pools, wetTile));
+    if (sea.length) {
+      const sheet = waterMaterial(THREE, L, 'sheet', { time: this.waterTime, dim: this.waterDim, alpha: 0.55, swell: 1, cols, rows });
+      if (brine.length) grp.add(waterTiles(THREE, waterMaterial(THREE, L, 'tiles', { time: this.waterTime, dim: this.waterDim, alpha: 0.55, cols, rows }), brine, (x, y) => x < 0 || y < 0 || x >= cols || y >= rows || wetTile(x, y), 0.032));
+      this.seaParts = addOcean(THREE, grp, this.kit, m, sea, bi, rnd, wetAt, sheet);
+      grp.add(shoreRocks(THREE, m, L, wetTile, rnd));
     }
-    if (this.quality !== 'low') { const tufts = grassTufts(THREE, m, bi, B, rnd); tufts.userData.detail = true; tufts.visible = !this.lowPower; grp.add(tufts); }
-    // water: a glossy, rippling sheet over the painted pools (it catches the sun; the ripples drift in draw())
-    const wet = []; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (m.tileAt(x, y) === T.WATER) wet.push([x, y]);
-    this.waterTex = null;
-    if (wet.length && typeof document !== 'undefined') {
-      this.waterTex = waterTexture(THREE);
-      const wm = new THREE.MeshPhongMaterial({ color: m.sea ? (SEA[bi] || SEA[0])[1] : bi === 2 ? '#cfeaff' : bi === 3 ? '#ff8a40' : '#7cc4f0', map: this.waterTex, transparent: true, opacity: m.sea ? 0.32 : bi === 3 ? 0.75 : 0.5, shininess: 90, specular: new THREE.Color('#ffffff'), depthWrite: false, ...(bi === 3 && !m.sea ? { emissive: new THREE.Color('#a03a10'), emissiveIntensity: 0.6 } : {}) });
-      const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), wm, wet.length), mx = new THREE.Matrix4(), rot = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
-      wet.forEach(([x, y], i) => { mx.makeTranslation(x + 0.5, 0.03, y + 0.5).multiply(rot); im.setMatrixAt(i, mx); });
-      im.renderOrder = 3; grp.add(im);
-      if (sea.length) { waves(wm, m); this.seaParts = addOcean(THREE, grp, this.kit, m, sea, bi, rnd, wetAt, wm); }
-    }
-    // mountains and hills far off
-    const mtn = new THREE.Color(shade(S.horizon, bi >= 3 ? 0.05 : -0.32)), hill = new THREE.Color(B.grass).multiplyScalar(0.78);
-    for (let i = 0; i < (sur && !sur.trees ? 0 : 30); i++) {
-      const far = i < 18, h = far ? 14 + rnd() * 26 : 3 + rnd() * 5, r = far ? 10 + rnd() * 16 : 4 + rnd() * 5;
-      const geo = far ? new THREE.ConeGeometry(r, h, 5 + Math.floor(rnd() * 3)) : new THREE.SphereGeometry(r, 10, 6, 0, TAU, 0, Math.PI / 2);
-      const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: far ? mtn : hill, flatShading: true }));
-      const side = rnd() < 0.5 ? -1 : 1;
-      if (far) mesh.position.set(cols / 2 + (rnd() - 0.5) * 240, h / 2 - 0.5, -(75 + rnd() * 70));
-      else mesh.position.set(cols / 2 + side * (cols / 2 + 18 + rnd() * 60), 0, -10 + rnd() * (rows + 24));
-      if (wetAt(mesh.position.x, mesh.position.z, r)) { mesh.geometry.dispose(); mesh.material.dispose(); continue; }
-      grp.add(mesh);
-    }
-    // forests: low-poly pines scattered outside the board
-    const N = sur && !sur.trees ? 0 : 340, fol = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 2.6, 6), sway(new THREE.MeshLambertMaterial({ flatShading: true }), 0.006, 'forest'), N);
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.2, 0.9, 5), sway(new THREE.MeshLambertMaterial({ color: 0x5b3d24 }), 0.006, 'forest'), N);
-    const mx = new THREE.Matrix4(), col = new THREE.Color(), base = new THREE.Color(bi === 2 ? '#d7ecf5' : bi === 3 ? '#3a2a28' : bi === 4 ? '#2a3550' : shade(B.grass, -0.36));
-    let n = 0, tries = 0;
+    // the country around the board: a hamlet, then the land, woods, walls and flowers, then the sky
     const vil = !(sur && !sur.village) && (sea.length || !m.sea) ? villageSpot(m, wetAt) : null;
-    while (n < N && tries++ < 6000) {
-      const x = cols / 2 + (rnd() - 0.5) * 150, z = -70 + rnd() * (rows + 80);
-      if (x > -5 && x < cols + 5 && z > -5 && z < rows + 5) continue;
-      if (wetAt(x, z, 1.5) || (vil && Math.hypot(x - vil.x, z - vil.z) < 7)) continue;
-      if (rnd() < 0.45 && z > rows + 2 && Math.abs(x - cols / 2) < cols) continue;     // keep the foreground clear
-      const sc = 0.5 + rnd() * 0.7;
-      mx.makeScale(sc, sc, sc); mx.setPosition(x, 0.9 * sc + 0.3 * sc, z); fol.setMatrixAt(n, mx);
-      mx.makeScale(sc, sc, sc); mx.setPosition(x, 0.45 * sc, z); trunk.setMatrixAt(n, mx);
-      col.copy(base).offsetHSL((rnd() - 0.5) * 0.04, 0, (rnd() - 0.5) * 0.08); fol.setColorAt(n, col);
-      n++;
-    }
-    fol.count = trunk.count = n;
-    grp.add(fol, trunk);
-    // life around the field: a hamlet with a turning windmill and smoking chimneys, birds overhead, cloud shadows drifting by
     this.village = vil ? addVillage(THREE, grp, this.kit, vil, bi, rnd) : null;
+    if (this.village) bake(THREE, this.village.g, new Set([this.village.sails]), { ao: [0.6, 0.7], cache: false });
+    buildLand(THREE, grp, { map: m, look: L, quality: this.lowPower ? 'low' : this.quality === 'low' || this.quality === 'med' ? this.quality : 'high', wetAt, village: vil, time: this.waterTime, dim: this.waterDim, rnd });
+    this.sky3d = new Sky3D(THREE, this.scene, L, { cols, rows, detail: this.quality !== 'low' });
     this.birds = addBirds(THREE, grp, m, bi, sea.length > 0);
-    this.clouds = addCloudShadows(THREE, grp, cols, rows);
+    this.clouds = null;
     this.biome3d = game.decBiome ? new Biome3D(THREE, grp, game, { extras: this.caps.decExtras, B }) : null;   // v1.70.6 (DEC-192/193/194): water over the flood always; the scenery extras on Full
     this.fitSky(game);
-    // atmosphere: light colour and strength follow the land
-    const L = LIGHTS[bi] || LIGHTS[0];
-    this.amb.color.set(L.amb[0]); this.amb.intensity = L.amb[1] * 0.55; this.sun.color.set(L.sun[0]); this.sun.intensity = L.sun[1] * 1.25;
-    this.hemi.color.set(S.top).lerp(new THREE.Color('#ffffff'), 0.5); this.hemi.groundColor.set(grass).multiplyScalar(0.8); this.hemi.intensity = L.amb[1] * 0.6;
-    this.scene.fog.near = L.fog[0]; this.scene.fog.far = L.fog[1];
-    this.fogBase = { near: L.fog[0], far: L.fog[1], color: this.scene.fog.color.clone(), sun: this.sun.intensity, hemi: this.hemi.intensity, amb: this.amb.intensity, sunColor: this.sun.color.clone() };
+    // atmosphere: a warm key, a cool fill from the sky, a rim from behind, and haze that starts past the field
+    this.amb.color.set(L.amb); this.amb.intensity = L.ambI; this.sun.color.set(L.sun); this.sun.intensity = L.sunI;
+    this.hemi.color.set(L.hemiSky); this.hemi.groundColor.set(L.hemiGround); this.hemi.intensity = L.hemiI;
+    this.rim.color.set(L.rim); this.rim.intensity = L.rimI; this.rim.visible = this.quality !== 'low';
+    const D = this.cam?.D || 9;
+    this.scene.fog.near = D + L.fog[0]; this.scene.fog.far = D + L.fog[1];
+    this.fogBase = { d0: D * 0.7, near: this.scene.fog.near, far: this.scene.fog.far, color: this.scene.fog.color.clone(), sun: this.sun.intensity, hemi: this.hemi.intensity, amb: this.amb.intensity, sunColor: this.sun.color.clone() };
+    this._amb0 = this.amb.intensity;
     // sun and shadows
     const cx = cols / 2, cz = rows / 2, R = Math.hypot(cols, rows) / 2 + 3;
-    this.sun.position.set(cx - 12, 24, cz + 9); this.sun.target.position.set(cx, 0, cz); this.sunHome = this.sun.position.clone(); this._dnOn = false;
+    this.sun.position.set(cx - 17, 17, cz + 9); this.sun.target.position.set(cx, 0, cz);
+    this.rim.position.set(cx + 10, 8, cz - 16); this.rim.target.position.set(cx, 0, cz); this.sunHome = this.sun.position.clone(); this._dnOn = false;
     const shOn = this.caps.shadows;   // Full only: Light and Balanced never draw shadow maps
     this.R.shadowMap.enabled = shOn; this.sun.castShadow = shOn;
     const sc = this.sun.shadow.camera; sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = 80; sc.updateProjectionMatrix();
     const sm = this.quality === 'high' && this.w > 900 ? 2048 : 1024; this.sun.shadow.mapSize.set(sm, sm); this.sun.shadow.bias = -0.0008; this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
-    const sh = new THREE.Mesh(new THREE.PlaneGeometry(cols, rows), new THREE.ShadowMaterial({ opacity: L.shadow, depthWrite: false }));
-    sh.rotation.x = -Math.PI / 2; sh.position.set(cx, 0.008, cz); sh.receiveShadow = true; sh.renderOrder = 1; grp.add(sh);
+    this.sun.shadow.normalBias = 0.02; this.sun.shadow.radius = 3;
     this.scene.add(grp); this.world = grp;
     // the castle
     const sk = CASTLE_SKINS[this.cosmetics.castle] || CASTLE_SKINS.stone;
@@ -542,7 +501,7 @@ export class Renderer3D extends Renderer {
     }
     this.bbStatic.begin();
     const Bm = this.biome(game), keep = { ctx: null };
-    if (this.tall.length) grp.add(boardScenery(THREE, this.tall, bi, B));
+    if (this.tall.length) grp.add(boardScenery(THREE, this.tall, L, m));
     for (const o of this.quality === 'sprites' ? this.tall : []) {
       this.bbStatic.add({ wx: o.x, wz: o.y, lift: 0, wT: 2.2, hT: 2.2, fb: 0.28, ppt: 72, ex: o.x, ey: o.y,
         draw: (ppt, ctx) => { if (o.kind === T.TREE) drawTreeV2(ctx, o.x * ppt, o.y * ppt, ppt, bi, o.seed); else drawRock(ctx, o.x * ppt, o.y * ppt, ppt, Bm); } });
@@ -571,6 +530,7 @@ export class Renderer3D extends Renderer {
   disposeWorld() {
     if (!this.world) return;
     this.scene.remove(this.world);
+    this.sky3d?.dispose(); this.sky3d = null;
     for (const m of this.models.values()) this.scene.remove(m.root); this.models.clear();
     for (const r of this.um.values()) this.dropUnit(r); this.um.clear();
     if (this.ghostModel) { this.scene.remove(this.ghostModel.root); this.ghostModel = null; }
@@ -579,7 +539,7 @@ export class Renderer3D extends Renderer {
     this.world = null;
   }
 
-  destroy() { this.destroyed = true; this.disposeWorld(); this.fx3.dispose(); this.weather.dispose(); this.bb.dispose(); this.bbStatic.dispose(); this.scene.background?.dispose?.(); this.R.dispose(); this.R.forceContextLoss?.(); }
+  destroy() { this.destroyed = true; this.disposeWorld(); clearBakeCache(); this.fx3.dispose(); this.weather.dispose(); this.bb.dispose(); this.bbStatic.dispose(); this.scene.background?.dispose?.(); this.R.dispose(); this.R.forceContextLoss?.(); }
 
   // ---------- frame ----------
   draw(game, fx, dt, ui = {}) {
@@ -598,8 +558,8 @@ export class Renderer3D extends Renderer {
     if (c0.wall) { /* first person: the pose is set by fitWall */ } else if (c0.chase) this.fitChase(game, dt, shx, shy);
     else { cam.position.set(c0.cx + c0.D * Math.cos(c0.pitch) * Math.sin(c0.yaw || 0) + shx * 0.6, c0.D * Math.sin(c0.pitch) + shy * 0.4, c0.tz + c0.D * Math.cos(c0.pitch) * Math.cos(c0.yaw || 0)); cam.lookAt(c0.cx, 0, c0.tz); }
     this.bbStatic.axes(cam);
-    if (this.waterTex && !this.reduced) { this.waterTex.offset.x = (this.time * 0.03) % 1; this.waterTex.offset.y = (this.time * 0.018) % 1; }
-    if (!this.reduced) { WIND.value = this.time; this.tickLife(game, dt); }
+    if (!this.reduced) { WIND.value = this.time; this.waterTime.value = this.time; this.tickLife(game, dt); }
+    this.sky3d?.update(cam, this.reduced ? 0 : this.time);
     this.biome3d?.update(game, dt, this.reduced);
     if (this.castleModel) this.castleModel.g.visible = !c0.wall;
     if (this.parapet) this.parapet.g.visible = !!c0.wall;
@@ -615,7 +575,7 @@ export class Renderer3D extends Renderer {
       this.mapTex?.dispose();
       this.mapTex = new THREE.CanvasTexture(this.bg); this.mapTex.colorSpace = THREE.SRGBColorSpace;
       this.mapTex.anisotropy = Math.min(8, this.R.capabilities.getMaxAnisotropy());
-      this.mapMat.map = this.mapTex; this.mapMat.needsUpdate = true;
+      this.mapMat.map = this.mapTex; this.mapMat.emissiveMap = this.mapTex; this.mapMat.needsUpdate = true;
     }
     this.ctx = gctx; this.ts = this.gts; this.flat = true;
     gctx.setTransform(1, 0, 0, 1, 0, 0); gctx.clearRect(0, 0, this.ground.width, this.ground.height);
@@ -640,7 +600,7 @@ export class Renderer3D extends Renderer {
       this.weather.update(game, dt, !this.caps.weatherFx ? 'off' : this.lowPower ? 'low' : this.w < 700 ? 'med' : 'high');
       const A = this.weather.atmosphere(), F = this.fogBase;
       if (F) {
-        this.scene.fog.near = F.near * A.fog; this.scene.fog.far = Math.max(F.near * A.fog + 6, F.far * A.fog);
+        this.scene.fog.near = F.d0 + (F.near - F.d0) * A.fog; this.scene.fog.far = Math.max(this.scene.fog.near + 8, F.d0 + (F.far - F.d0) * A.fog);   // thickens past the camera's stand-off, never over the whole field
         this.scene.fog.color.copy(F.color); if (A.tint) { this._tint ||= new THREE.Color(); this.scene.fog.color.lerp(this._tint.set(A.tint), A.amt); }
         this.sun.intensity = F.sun * A.light; this.hemi.intensity = F.hemi * (0.5 + 0.5 * A.light);
       }
@@ -650,10 +610,14 @@ export class Renderer3D extends Renderer {
     this.dayNight(game, dt, caps);   // v1.70.4 (DEC-262/263): the sun's hour and the night's torches, Full only
     if (game.night && this.fogBase) {
       const F = this.fogBase; this.sun.intensity = F.sun * 0.22; this.sun.color.set('#9fb0ff'); this.amb.intensity = (this._amb0 ??= this.amb.intensity) * 0.35; this.hemi.intensity = F.hemi * 0.3;
-      this.scene.fog.color.set('#0b1028'); this.scene.fog.near = F.near * 0.4; this.scene.fog.far = F.far * 0.45;
+      this.scene.fog.color.set('#0b1028'); this.scene.fog.near = F.d0 + (F.near - F.d0) * 0.4; this.scene.fog.far = F.d0 + (F.far - F.d0) * 0.45;
       this.nightLights(game);
     }
     this.fx3.pal = this.pal;
+    this.fx3.camQ = cam.quaternion;
+    this.fx3.halos(game, this.caps, this.reduced ? 0 : this.time, (x, y) => this.liftOf(game, x, y));
+    if (this.mapMat) this.mapMat.emissiveIntensity = game.night ? 0.45 : 0;
+    this.waterDim.value = game.night ? 0.35 : 1;
     this.fx3.projectiles(game); this.fx3.arts(game, dt); this.fx3.update(this.reduced ? dt * 1.5 : dt);
     this.buildBillboards(game, bi);
     this.R.render(this.scene, cam);
@@ -696,7 +660,10 @@ export class Renderer3D extends Renderer {
     const tmp = this._dnCol ||= new THREE.Color();
     this.sun.intensity *= D.sun; this.hemi.intensity *= D.hemi; this.amb.intensity = F.amb * D.amb;   // the weather pass set sun and hemi fresh this frame
     this.sun.color.copy(F.sunColor).lerp(tmp.setRGB(D.col[0], D.col[1], D.col[2]), Math.min(0.85, Math.max(0, (1 - D.sun) * 2.2)));
-    if (D.fogAmt > 0) this.scene.fog.color.lerp(tmp.setRGB(D.fog[0], D.fog[1], D.fog[2]), D.fogAmt);
+    if (D.fogAmt > 0) {   // the hour tints the haze at the haze's own brightness: a fixed colour made far hills glow against the painted mountains
+      const c = F.color, lum = 0.3 * c.r + 0.55 * c.g + 0.15 * c.b, m = Math.max(0.05, 0.3 * D.fog[0] + 0.55 * D.fog[1] + 0.15 * D.fog[2]);
+      this.scene.fog.color.lerp(tmp.setRGB(D.fog[0], D.fog[1], D.fog[2]).multiplyScalar(Math.min(1, (lum / m) * 1.15)), D.fogAmt);
+    }
     const tg = this.sun.target.position, R = 27, el = D.elev, az = D.azim;
     this.sun.position.set(tg.x + Math.sin(az) * Math.cos(el) * R, Math.max(4, Math.sin(el) * R), tg.z + Math.cos(az) * Math.cos(el) * R * 0.6 + 6);
     // torches: Full with the December extras on, once dusk sets in
@@ -724,16 +691,15 @@ export class Renderer3D extends Renderer {
     const m = game.map;
     if (!m.plots || !this.world || this.quality === 'sprites') { if (this.plotSet) this.plotSet.root.visible = false; return; }
     if (!this.plotSet || this.plotSet.world !== this.world) {
-      const N = m.plots.length, stone = this.kit.tex('stone');
+      const N = m.plots.length, L = this.look3d;
       const root = new THREE.Group();
-      const plinth = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.36, 0.41, 0.07, 14), new THREE.MeshLambertMaterial({ color: '#c9bfa8', map: stone }), N);
-      const inner = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.24, 0.012, 14), new THREE.MeshLambertMaterial({ color: '#a89f8a', map: stone }), N);
-      const kerb = new THREE.InstancedMesh(new THREE.BoxGeometry(0.27, 0.065, 0.09), new THREE.MeshLambertMaterial({ color: '#8f8676', map: stone, flatShading: true }), N * 8);
-      const cap = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.06, 0), new THREE.MeshLambertMaterial({ color: '#f2b33d', emissive: new THREE.Color('#5a3a00') }), N);
-      const rub = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.1, 0), new THREE.MeshLambertMaterial({ color: '#8d8474', map: stone, flatShading: true }), N * 5);
-      for (const im of [plinth, inner, kerb, rub]) { im.castShadow = true; im.receiveShadow = true; }
-      root.add(plinth, inner, kerb, cap, rub); this.world.add(root);
-      this.plotSet = { world: this.world, root, plinth, inner, kerb, cap, rub, key: '' };
+      const paint = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+      const plinth = new THREE.InstancedMesh(foundation(THREE, L), paint(), N);
+      const cap = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.07, 0), new THREE.MeshLambertMaterial({ color: '#ffc94a', emissive: new THREE.Color('#8a5a00') }), N);
+      const rub = new THREE.InstancedMesh(rock(THREE, L, 2), paint(), N * 5);
+      for (const im of [plinth, rub]) { im.castShadow = true; im.receiveShadow = true; }
+      root.add(plinth, cap, rub); this.world.add(root);
+      this.plotSet = { world: this.world, root, plinth, cap, rub, key: '' };
       this.drawsPlinths = true;
     }
     const P = this.plotSet; P.root.visible = true;
@@ -742,30 +708,24 @@ export class Renderer3D extends Renderer {
     if (key === P.key) return;
     P.key = key;
     const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
-    let a = 0, b = 0, c = 0, d = 0;
+    let a = 0, c = 0, d = 0;
     for (const p of m.plots) {
       if (game.towerAt(p.x, p.y)) continue;
       const x = p.x + 0.5, z = p.y + 0.5, y0 = this.liftOf(game, x, z), seed = ((p.x * 73856093) ^ (p.y * 19349663)) >>> 0, r = rngOf(seed);
       if (game.claimed.has(p.k)) {
-        mx.makeTranslation(x, y0 + 0.035, z); P.plinth.setMatrixAt(a, mx);
-        mx.makeTranslation(x, y0 + 0.072, z); P.inner.setMatrixAt(a++, mx);
-        for (let k = 0; k < 8; k++) {
-          const an = (k / 8) * TAU + r() * 0.15; e.set(0, -an - Math.PI / 2, 0); q.setFromEuler(e); sc.set(0.9 + r() * 0.25, 1, 1);
-          mx.compose(v.set(x + Math.cos(an) * 0.4, y0 + 0.07, z + Math.sin(an) * 0.4), q, sc); P.kerb.setMatrixAt(b++, mx);
-        }
-        sc.set(1, 1, 1);
-        if (p.high) { mx.makeTranslation(x, y0 + 0.13, z); P.cap.setMatrixAt(c++, mx); }
+        mx.makeRotationY(r() * 0.3).setPosition(x, y0, z); P.plinth.setMatrixAt(a++, mx);
+        if (p.high) { mx.makeTranslation(x, y0 + 0.14, z); P.cap.setMatrixAt(c++, mx); }
       } else {
         for (let k = 0; k < 5; k++) {
-          const an = r() * TAU, dd = k ? 0.12 + r() * 0.2 : 0, s0 = k ? 0.6 + r() * 0.5 : 1.4;
-          e.set(r() * 3, r() * 3, r() * 3); q.setFromEuler(e); sc.set(s0, s0 * 0.7, s0);
-          mx.compose(v.set(x + Math.cos(an) * dd, y0 + 0.04 * s0, z + Math.sin(an) * dd), q, sc); P.rub.setMatrixAt(d++, mx);
+          const an = r() * TAU, dd = k ? 0.12 + r() * 0.2 : 0, s0 = k ? 0.3 + r() * 0.25 : 0.7;
+          e.set(0, r() * 6, 0); q.setFromEuler(e); sc.set(s0, s0 * 0.8, s0);
+          mx.compose(v.set(x + Math.cos(an) * dd, y0, z + Math.sin(an) * dd), q, sc); P.rub.setMatrixAt(d++, mx);
         }
         sc.set(1, 1, 1);
       }
     }
-    P.plinth.count = a; P.inner.count = a; P.kerb.count = b; P.cap.count = c; P.rub.count = d;
-    for (const im of [P.plinth, P.inner, P.kerb, P.cap, P.rub]) im.instanceMatrix.needsUpdate = true;
+    P.plinth.count = a; P.cap.count = c; P.rub.count = d;
+    for (const im of [P.plinth, P.cap, P.rub]) { im.instanceMatrix.needsUpdate = true; im.boundingSphere = null; }
   }
 
   // Keep one 3D model per tower; create, pose and retire them as the game changes.
@@ -1329,202 +1289,56 @@ export class Renderer3D extends Renderer {
 
 
 // ---------- scenery helpers for the 3D world ----------
-const FIELD = ['#7fae5a', '#d9c48a', '#e9f1f4', '#5a4a44', '#3a4460'];
-// A tiling grass (or sand, snow, ash) texture for the open country, so the land round the board is not one flat colour.
-function fieldTexture(THREE, bi, rep = 140) {
-  if (typeof document === 'undefined') return null;
-  const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
-  const g = c.getContext('2d'), r = rngOf(991 + bi * 31);
-  g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, N, N);
-  for (let i = 0; i < 900; i++) { const v = 170 + Math.floor(r() * 85); g.fillStyle = `rgb(${v},${v},${v})`; g.globalAlpha = 0.5; const w = 1 + r() * 2.5; g.fillRect(r() * N, r() * N, w, w * (bi === 2 ? 1 : 2.4)); }
-  for (let i = 0; i < 14; i++) { const v = 150 + Math.floor(r() * 40); g.fillStyle = `rgb(${v},${v},${v})`; g.globalAlpha = 0.18; g.beginPath(); g.arc(r() * N, r() * N, 6 + r() * 14, 0, TAU); g.fill(); }
-  g.globalAlpha = 1;
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 8;
-  return t;
-}
-
-// The board's rim: a low dressed-stone curb all round, a band of trodden earth outside it, and bushes and boulders dotted along it.
-function addBoardEdge(THREE, grp, kit, cols, rows, B, bi, rnd, m = null, wetAt = () => false) {
-  const stone = new THREE.MeshLambertMaterial({ color: bi === 3 ? '#6a625c' : bi === 4 ? '#5a6078' : '#b3aa98', map: kit.tex('stone') });
-  const earth = new THREE.MeshLambertMaterial({ color: new THREE.Color(shade(B.grass, -0.28)), map: kit.tex('stone') });
-  const t = 0.22, h = 0.16;
-  // the curb runs along every dry stretch of the edge (a coast has none where the sea meets the board)
-  const wet = (x, y) => !!m?.isSea?.(x, y);
-  const runs = (len, isWet) => { const out = []; let a = -1; for (let i = 0; i <= len; i++) { const dry = i < len && !isWet(i); if (dry && a < 0) a = i; if (!dry && a >= 0) { out.push([a, i]); a = -1; } } return out; };
-  for (const [a, b] of runs(cols, (i) => wet(i, 0))) { const x0 = a - (a === 0 ? t : 0), x1 = b + (b === cols ? t : 0); curbBox(x1 - x0, t, (x0 + x1) / 2, -t / 2); }
-  for (const [a, b] of runs(cols, (i) => wet(i, rows - 1))) { const x0 = a - (a === 0 ? t : 0), x1 = b + (b === cols ? t : 0); curbBox(x1 - x0, t, (x0 + x1) / 2, rows + t / 2); }
-  for (const [a, b] of runs(rows, (i) => wet(0, i))) curbBox(t, b - a, -t / 2, (a + b) / 2);
-  for (const [a, b] of runs(rows, (i) => wet(cols - 1, i))) curbBox(t, b - a, cols + t / 2, (a + b) / 2);
-  function curbBox(w, d, x, z) { const curb = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stone); curb.position.set(x, h / 2 - 0.02, z); curb.castShadow = curb.receiveShadow = true; grp.add(curb); }
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(cols + 2.4, rows + 2.4), earth); apron.rotation.x = -Math.PI / 2; apron.position.set(cols / 2, -0.03, rows / 2); apron.receiveShadow = true; grp.add(apron);
-  // bushes and boulders along the outside of the curb
-  const nB = 70, bush = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.35, 0), new THREE.MeshLambertMaterial({ flatShading: true }), nB);
-  const nR = 30, rock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.3, 0), new THREE.MeshLambertMaterial({ flatShading: true }), nR);
-  const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
-  const leaf = new THREE.Color(bi === 2 ? '#cfe3ea' : bi === 3 ? '#4a3a30' : bi === 4 ? '#2f3d5a' : shade(B.grass, -0.3)), grey = new THREE.Color(bi === 3 ? '#3a3432' : '#8d8a84');
-  // the near side (towards the default camera) stays almost clear, so nothing hides the castle
-  const edgePt = () => {
-    for (let k = 0; k < 20; k++) {
-      const side = rnd() < 0.08 ? 1 : [0, 2, 3][Math.floor(rnd() * 3)], u = rnd(), off = 0.5 + rnd() * 2.2;
-      const p = side === 0 ? [u * cols, -off] : side === 1 ? [u * cols, rows + 0.4 + rnd() * 0.6] : side === 2 ? [-off, u * rows] : [cols + off, u * rows];
-      if (!wetAt(p[0], p[1], 0.6)) return p;
-    }
-    return [-50, -50];
-  };
-  for (let i = 0; i < nB; i++) {
-    const [x, z] = edgePt(), s0 = (0.6 + rnd() * 0.9) * (z > rows ? 0.5 : 1);
-    e.set(0, rnd() * TAU, 0); q.setFromEuler(e); sc.set(s0 * (1 + rnd() * 0.4), s0 * 0.8, s0); mx.compose(v.set(x, 0.18 * s0, z), q, sc); bush.setMatrixAt(i, mx);
-    col.copy(leaf).offsetHSL((rnd() - 0.5) * 0.05, 0, (rnd() - 0.5) * 0.12); bush.setColorAt(i, col);
-  }
-  for (let i = 0; i < nR; i++) {
-    const [x, z] = edgePt(), s0 = (0.5 + rnd() * 1.1) * (z > rows ? 0.5 : 1);
-    e.set(rnd(), rnd() * TAU, rnd()); q.setFromEuler(e); sc.set(s0, s0 * 0.6, s0 * 0.9); mx.compose(v.set(x, 0.1 * s0, z), q, sc); rock.setMatrixAt(i, mx);
-    col.copy(grey).offsetHSL(0, 0, (rnd() - 0.5) * 0.15); rock.setColorAt(i, col);
-  }
-  bush.castShadow = rock.castShadow = true;
-  grp.add(bush, rock);
-}
-
-// The trees and rocks standing on the board as real low-poly models (instanced: a handful of draw calls for all of them).
-// Meadow and dunes get round-topped broadleaves mixed with pines, frost gets snow-capped pines, ash gets bare dead trees,
-// the shadow lands get dark violet pines.
-function boardScenery(THREE, tall, bi, B) {
-  const grp = new THREE.Group();
-  const trees = tall.filter((o) => o.kind === T.TREE), rocks = tall.filter((o) => o.kind === T.ROCK);
-  const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
-  const lamb = (o = {}) => new THREE.MeshLambertMaterial({ flatShading: true, ...o });
-  const lambS = (o = {}) => sway(lamb(o), 0.035, 'tree');
-  const n = Math.max(1, trees.length);
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.11, 0.6, 6), lambS({ color: bi === 3 ? '#2e2420' : '#6b4a2c' }), n);
-  const pine = [0, 1, 2].map((k) => new THREE.InstancedMesh(new THREE.ConeGeometry(0.42 - k * 0.1, 0.55, 7), lambS(), n));
-  const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.36, 1), lambS(), n);
-  const snow = new THREE.InstancedMesh(new THREE.ConeGeometry(0.2, 0.25, 7), lambS({ color: '#ffffff' }), n);
-  const branch = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.025, 0.04, 0.38, 4), lambS({ color: '#2e2420' }), n * 3);
-  const leafBase = new THREE.Color(bi === 2 ? '#3f6a52' : bi === 4 ? '#3c3460' : bi === 1 ? '#7b8a3a' : shade(B.grass, -0.25));
-  const hide = new THREE.Matrix4().makeScale(0, 0, 0);
-  let nb = 0;
-  trees.forEach((o, i) => {
-    const s0 = 0.85 + o.seed * 0.45, rot = o.seed * TAU, round = (bi === 0 || bi === 1) && o.seed > 0.45, dead = bi === 3;
-    e.set(0, rot, 0); q.setFromEuler(e);
-    sc.set(s0, s0 * (dead ? 1.5 : 1), s0); mx.compose(v.set(o.x, 0.3 * s0 * (dead ? 1.5 : 1), o.y), q, sc); trunk.setMatrixAt(i, mx);
-    col.copy(leafBase).offsetHSL((o.seed - 0.5) * 0.06, 0, (o.seed - 0.5) * 0.12);
-    for (let k = 0; k < 3; k++) {
-      if (round || dead) { pine[k].setMatrixAt(i, hide); continue; }
-      sc.set(s0, s0, s0); mx.compose(v.set(o.x, (0.55 + k * 0.3) * s0, o.y), q, sc); pine[k].setMatrixAt(i, mx);
-      pine[k].setColorAt(i, col.clone().offsetHSL(0, 0, k * 0.04));
-    }
-    if (round) { sc.set(s0 * 1.1, s0, s0 * 1.1); mx.compose(v.set(o.x, 0.85 * s0, o.y), q, sc); crown.setMatrixAt(i, mx); crown.setColorAt(i, col.clone().offsetHSL(0.02, 0.05, 0.04)); }
-    else crown.setMatrixAt(i, hide);
-    if (bi === 2 && !round) { sc.set(s0, s0, s0); mx.compose(v.set(o.x, 1.18 * s0, o.y), q, sc); snow.setMatrixAt(i, mx); } else snow.setMatrixAt(i, hide);
-    if (dead) for (let k = 0; k < 3; k++) {
-      const a = rot + k * 2.1;
-      e.set(0.9 * Math.cos(a), 0, 0.9 * Math.sin(a)); q.setFromEuler(e);
-      sc.set(s0, s0, s0); mx.compose(v.set(o.x + Math.cos(a) * 0.12 * s0, (0.55 + k * 0.16) * s0, o.y + Math.sin(a) * 0.12 * s0), q, sc); branch.setMatrixAt(nb++, mx);
-    }
-  });
-  for (let k = nb; k < n * 3; k++) branch.setMatrixAt(k, hide);
-  const parts = [trunk, ...pine, crown, snow, branch];
-  if (!trees.length) parts.forEach((p) => { p.count = 0; });
-  // rocks: two or three boulders a tile
-  const nr = Math.max(1, rocks.length * 3);
-  const rk = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.22, 0), lamb(), nr);
-  const grey = new THREE.Color(bi === 3 ? '#4a4240' : bi === 2 ? '#a9b4bc' : bi === 1 ? '#b59a72' : '#8f8c86');
-  let ni = 0;
-  for (const o of rocks) for (let k = 0; k < 3; k++) {
-    const r = rngOf(Math.floor(o.seed * 1e6) + k * 101), s0 = k === 0 ? 1.3 : 0.55 + r() * 0.5;
-    e.set(r() * 3, r() * 3, r() * 3); q.setFromEuler(e); sc.set(s0, s0 * 0.75, s0);
-    mx.compose(v.set(o.x + (k ? (r() - 0.5) * 0.6 : 0), 0.1 * s0, o.y + (k ? (r() - 0.5) * 0.6 : 0)), q, sc); rk.setMatrixAt(ni, mx);
-    rk.setColorAt(ni++, grey.clone().offsetHSL(0, 0, (r() - 0.5) * 0.14));
-  }
-  if (!rocks.length) rk.count = 0;
-  for (const p of [...parts, rk]) { p.castShadow = true; p.receiveShadow = true; if (p.instanceColor) p.instanceColor.needsUpdate = true; p.instanceMatrix.needsUpdate = true; grp.add(p); }
-  return grp;
-}
-
-// Soft ripples for the water sheet: bright wavy streaks on a mid-grey, tinted by the material.
-function waterTexture(THREE) {
-  const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
-  const g = c.getContext('2d'), r = rngOf(4242);
-  g.fillStyle = '#c8c8c8'; g.fillRect(0, 0, N, N);
-  g.strokeStyle = '#ffffff'; g.lineWidth = 1.6; g.lineCap = 'round';
-  for (let i = 0; i < 26; i++) {
-    const x = r() * N, y = r() * N, w = 8 + r() * 18;
-    g.globalAlpha = 0.35 + r() * 0.4; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y - 3, x + w, y); g.stroke();
-  }
-  g.globalAlpha = 1;
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 1);
-  return t;
-}
-
-// A fine, tiling grain for the board: short dark blades, pebbles and soil specks around mid-grey, multiplied over the painted map.
-function detailTexture(THREE, cols, rows) {
-  const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
-  const g = c.getContext('2d'), r = rngOf(7331);
-  g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, N, N);
-  for (let i = 0; i < 18; i++) { const v = 222 + Math.floor(r() * 26); g.fillStyle = `rgb(${v},${v},${v})`; g.globalAlpha = 0.5; g.beginPath(); g.ellipse(r() * N, r() * N, 14 + r() * 30, 8 + r() * 18, r() * 3, 0, TAU); g.fill(); }
-  g.globalAlpha = 1; g.lineCap = 'round';
-  for (let i = 0; i < 700; i++) {
-    const x = r() * N, y = r() * N, v = 150 + Math.floor(r() * 80), len = 2 + r() * 4, lean = (r() - 0.5) * 2;
-    g.strokeStyle = `rgb(${v},${v},${v})`; g.globalAlpha = 0.55; g.lineWidth = 0.8 + r() * 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + lean, y - len); g.stroke();
-  }
-  for (let i = 0; i < 160; i++) { const v = 170 + Math.floor(r() * 60); g.fillStyle = `rgb(${v},${v},${v})`; g.globalAlpha = 0.6; g.beginPath(); g.arc(r() * N, r() * N, 0.6 + r() * 1.4, 0, TAU); g.fill(); }
-  g.globalAlpha = 1;
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(cols / 2, rows / 2); t.anisotropy = 8;
-  return t;
-}
-
-// Clumps of 3D grass on the open grass tiles (not on plots, roads or water): each a few leaning blades.
-function grassTufts(THREE, m, bi, B, rnd) {
-  const blade = new THREE.ConeGeometry(0.018, 0.16, 3).translate(0, 0.08, 0);
-  const parts = [];
-  for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; const g = blade.clone().rotateZ(Math.cos(a) * 0.35).rotateX(Math.sin(a) * 0.35).translate(Math.cos(a) * 0.03, 0, Math.sin(a) * 0.03).toNonIndexed(); parts.push(g); }
-  const pos = [], nor = [];
-  for (const g of parts) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+// Wet boulders strewn along a coast, so the shore is not a ruled line.
+function shoreRocks(THREE, m, L, wetTile, rnd) {
   const spots = [];
   for (let y = 0; y < m.rows; y++) for (let x = 0; x < m.cols; x++) {
-    if (m.tileAt(x, y) !== T.GRASS || m.plotSet?.has(y * m.cols + x)) continue;
-    for (let k = 0; k < 3; k++) spots.push([x + 0.1 + rnd() * 0.8, y + 0.1 + rnd() * 0.8]);
+    if (!m.isSea?.(x, y) || m.onLane?.(x, y)) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= m.cols || ny >= m.rows || wetTile(nx, ny)) continue;
+      for (let k = 0; k < 2; k++) if (rnd() < 0.55) spots.push([x + 0.5 + dx * (0.42 + rnd() * 0.12) + (dy ? rnd() - 0.5 : 0), y + 0.5 + dy * (0.42 + rnd() * 0.12) + (dx ? rnd() - 0.5 : 0), 0.25 + rnd() * 0.35, rnd() * 6]);
+    }
   }
-  const im = new THREE.InstancedMesh(geo, sway(new THREE.MeshLambertMaterial({ flatShading: true }), 0.9, 'grass'), Math.max(1, spots.length));
-  const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
-  const base = new THREE.Color(bi === 2 ? '#dfeaf0' : bi === 3 ? '#5a4436' : bi === 4 ? '#3c4a6a' : bi === 1 ? '#b9a85a' : shade(B.grass, -0.12));
-  spots.forEach(([x, z], i) => {
-    const s0 = 0.7 + rnd() * 0.9; e.set(0, rnd() * TAU, 0); q.setFromEuler(e); sc.set(s0, s0 * (0.8 + rnd() * 0.6), s0);
-    mx.compose(v.set(x, 0, z), q, sc); im.setMatrixAt(i, mx); im.setColorAt(i, col.copy(base).offsetHSL((rnd() - 0.5) * 0.04, 0, (rnd() - 0.5) * 0.14));
-  });
-  if (!spots.length) im.count = 0;
-  im.receiveShadow = true;
+  const im = new THREE.InstancedMesh(rock(THREE, L, 1), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), Math.max(1, spots.length));
+  const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  spots.forEach(([x, z, s0, a], i) => { q.setFromAxisAngle(up, a); mx.compose(v.set(x, -0.02, z), q, sc.set(s0, s0 * 0.7, s0)); im.setMatrixAt(i, mx); });
+  im.count = spots.length; im.castShadow = true;
   return im;
 }
 
-
-// ---------- v1.60 · living scenery ----------
-// One wind clock for every swaying plant. Each vertex leans by the square of its height above the ground, so trunks barely move,
-// crowns and grass tips sway, and a slow gust rolls across the field.
-const WIND = { value: 0 };
-function sway(mat, amp, key) {
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = WIND;
-    sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <project_vertex>', `
-      vec4 mvPosition = vec4( transformed, 1.0 );
-      #ifdef USE_INSTANCING
-        mvPosition = instanceMatrix * mvPosition;
-      #endif
-      {
-        vec4 wq = modelMatrix * mvPosition;
-        float hh = max(0.0, wq.y);
-        float gust = 0.55 + 0.45 * sin(uWind * 0.31 + wq.x * 0.045 - wq.z * 0.03);
-        float a = hh * hh * ${amp.toFixed(4)} * gust;
-        mvPosition.x += sin(uWind * 1.7 + wq.x * 0.6 + wq.z * 0.4) * a;
-        mvPosition.z += cos(uWind * 1.3 + wq.x * 0.3 + wq.z * 0.7) * a * 0.6;
-      }
-      mvPosition = modelViewMatrix * mvPosition;
-      gl_Position = projectionMatrix * mvPosition;`);
+// The trees and rocks standing on the board (instanced by kind). What grows there follows the land and the field's decor.
+function boardScenery(THREE, tall, L, m) {
+  const grp = new THREE.Group();
+  const key = m.decor === 'alpine' ? 'alpine' : m.decor === 'desert' ? 'dunes' : m.decor === 'foundry' ? 'foundry' : m.decor === 'sunken' || m.decor === 'reef' ? 'sunken' : L.key;
+  const makers = {
+    meadow: [() => broadleaf(THREE, L, 0, true), () => broadleaf(THREE, L, 1, true), () => pine(THREE, L, 0)],
+    sky: [() => broadleaf(THREE, L, 0, true), () => broadleaf(THREE, L, 2, true), () => broadleaf(THREE, L, 1, true)],
+    alpine: [() => pine(THREE, L, 0), () => pine(THREE, L, 1), () => pine(THREE, L, 0)],
+    dunes: [() => cactus(THREE), () => cactus(THREE), () => broadleaf(THREE, L, 2, true)],
+    frost: [() => pine(THREE, L, 0, true), () => pine(THREE, L, 1, true), () => pine(THREE, L, 0, true)],
+    shadow: [() => pine(THREE, L, 0), () => broadleaf(THREE, L, 1, true), () => pine(THREE, L, 1)],
+    ash: [() => deadTree(THREE, L, true), () => deadTree(THREE, L, false), () => deadTree(THREE, L, true)],
+    foundry: [() => stack(THREE), () => stack(THREE), () => stack(THREE)],
+    sunken: [() => column(THREE, L), () => broadleaf(THREE, L, 0, true), () => column(THREE, L)],
+  }[key] || [() => broadleaf(THREE, L, 0, true), () => broadleaf(THREE, L, 1, true), () => pine(THREE, L, 0)];
+  const lists = [[], [], []], rocks = [[], []];
+  for (const o of tall) {
+    const r = rngOf(Math.floor(o.seed * 1e6) + Math.floor(o.x * 31 + o.y * 977));
+    if (o.kind === T.TREE) lists[Math.floor(r() * 3)].push([o.x + (r() - 0.5) * 0.12, 0, o.y + (r() - 0.5) * 0.12, 0.8 + o.seed * 0.3, r() * TAU]);
+    else for (let k = 0; k < 4; k++) rocks[k % 2].push([o.x + (k ? (r() - 0.5) * 0.66 : 0), -0.02, o.y + (k ? (r() - 0.5) * 0.66 : 0), k === 0 ? 1.15 : 0.35 + r() * 0.35, r() * TAU]);
+  }
+  const put = (make, list, mat) => {
+    if (!list.length) return;
+    const im = new THREE.InstancedMesh(make(), mat, list.length), mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    list.forEach(([x, y, z, s0, spin], i) => { q.setFromAxisAngle(up, spin); mx.compose(v.set(x, y, z), q, sc.set(s0, s0, s0)); im.setMatrixAt(i, mx); });
+    im.castShadow = true; im.receiveShadow = true; grp.add(im);
   };
-  mat.customProgramCacheKey = () => 'sway-' + key;
-  return mat;
+  lists.forEach((l, k) => put(makers[k], l, sway(new THREE.MeshLambertMaterial({ vertexColors: true }), key === 'foundry' || key === 'sunken' ? 0 : 0.03, 'tree' + (key === 'foundry' || key === 'sunken' ? 's' : ''))));
+  rocks.forEach((l, k) => put(() => rock(THREE, L, k), l, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  return grp;
 }
+
 
 // The open sea beyond a coastal board, as rectangles [x0, z0, x1, z1] in world units. Every run of water tiles along an edge
 // carries on outwards; a run the length of the whole edge also fills the corners, so a sea side reaches the horizon.
@@ -1620,26 +1434,6 @@ function addOcean(THREE, grp, kit, m, rects, bi, rnd, wetAt, sheetM) {
   return out;
 }
 
-// A gentle swell on the water sheet (world-aligned, so the board's tiles and the open sea rise and fall together; it dies away at
-// the board's edge where the shore is).
-function waves(mat, m) {
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = WIND;
-    sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <project_vertex>', `
-      vec4 mvPosition = vec4( transformed, 1.0 );
-      #ifdef USE_INSTANCING
-        mvPosition = instanceMatrix * mvPosition;
-      #endif
-      { vec4 wq = modelMatrix * mvPosition;
-        float off = max(max(-wq.x, wq.x - ${m.cols.toFixed(1)}), max(-wq.z, wq.z - ${m.rows.toFixed(1)}));
-        float k = clamp(off * 0.4 + 0.35, 0.0, 1.0);
-        mvPosition.y += (sin(wq.x * 0.9 + uWind * 1.3) * 0.4 + sin(wq.z * 0.7 - uWind * 1.1) * 0.3 + sin((wq.x + wq.z) * 0.33 + uWind * 0.6) * 0.3) * 0.022 * k; }
-      mvPosition = modelViewMatrix * mvPosition;
-      gl_Position = projectionMatrix * mvPosition;`);
-  };
-  mat.customProgramCacheKey = () => 'waves';
-}
-
 // Where the hamlet goes: beyond the far edge of the board, or beside it when the far side is sea.
 function villageSpot(m, wetAt) {
   const cands = [{ x: m.cols * 0.3, z: -6.5, face: 0 }, { x: m.cols * 0.72, z: -6.5, face: 0 }, { x: -6.5, z: m.rows * 0.3, face: Math.PI / 2 }, { x: m.cols + 6.5, z: m.rows * 0.3, face: -Math.PI / 2 }];
@@ -1660,7 +1454,7 @@ function addVillage(THREE, grp, kit, at, bi, rnd) {
     for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, h, 0.05), beam); b.position.set(sx * w / 2, h / 2, d / 2 + 0.01); hs.add(b); }
     const lintel = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.05), beam); lintel.position.set(0, h * 0.62, d / 2 + 0.01); hs.add(lintel);
     const door = new THREE.Mesh(new THREE.BoxGeometry(w * 0.22, h * 0.5, 0.03), beam); door.position.set(-w * 0.15, h * 0.25, d / 2 + 0.02); hs.add(door);
-    const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.18, h * 0.18, 0.03), new THREE.MeshBasicMaterial({ color: '#f2c46a' })); win.position.set(w * 0.22, h * 0.42, d / 2 + 0.02); hs.add(win);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.18, h * 0.18, 0.03), new THREE.MeshLambertMaterial({ color: '#f2c46a', emissive: '#c08020' })); win.position.set(w * 0.22, h * 0.42, d / 2 + 0.02); hs.add(win);
     const rg = new THREE.CylinderGeometry(0.001, w * 0.78, h * 0.85, 4, 1); rg.rotateY(Math.PI / 4); rg.scale(1, 1, d / w);
     const roof = new THREE.Mesh(rg, roofs[Math.floor(rnd() * 2)]); roof.position.y = h + h * 0.42; roof.castShadow = true; hs.add(roof);
     const ch = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.4, 0.14), stone); ch.position.set(w * 0.28, h + 0.45, -d * 0.15); hs.add(ch);
@@ -1699,11 +1493,11 @@ function addVillage(THREE, grp, kit, at, bi, rnd) {
 function addBirds(THREE, grp, m, bi, coast) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.05, -0.32, 0.12, -0.05, 0, 0, -0.06, 0, 0, 0.05, 0, 0, -0.06, 0.32, 0.12, -0.05], 3));
-  geo.computeVertexNormals();
+  geo.scale(0.62, 0.62, 0.62); geo.computeVertexNormals();
   const flocks = [], N = 3, per = 7;
-  const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: coast ? '#f4f4f0' : bi === 2 ? '#3a4048' : '#2a2a30', side: THREE.DoubleSide }), N * per);
+  const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: coast ? '#f4f4f0' : bi === 2 ? '#55606c' : '#4a4652', side: THREE.DoubleSide }), N * per);
   im.frustumCulled = false;
-  for (let f = 0; f < N; f++) flocks.push({ cx: m.cols * (0.2 + 0.3 * f), cz: m.rows * (0.3 + 0.2 * f) - 4, R: 6 + f * 4, y: 5.5 + f * 1.2, w: (f % 2 ? -1 : 1) * (0.08 + f * 0.02), a0: f * 2.1 });
+  for (let f = 0; f < N; f++) flocks.push({ cx: m.cols * (0.2 + 0.3 * f), cz: -22 - 5 * f, R: 6 + f * 4, y: 6 + f * 1.4, w: (f % 2 ? -1 : 1) * (0.08 + f * 0.02), a0: f * 2.1 });
   grp.add(im);
   return { im, flocks, per, m4: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), v: new THREE.Vector3(), s: new THREE.Vector3() };
 }

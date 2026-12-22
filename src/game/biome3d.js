@@ -1,7 +1,7 @@
 // December biomes, 3D (v1.70.6, B07): the water over drowned roads and plots (any Graphics step: it is the flood's gameplay
 // tell), and the scenery extras that sit behind caps.decExtras (Full graphics, no Reduced motion, no low-power mode):
 // floating island undersides and drifting cloud puffs (Sky Islands, DEC-192), pipes and furnace glow (Foundry, DEC-193),
-// raised causeways (Sunken City, DEC-194). Pooled: everything is instanced once per world and only toggled afterwards.
+// the drowned surroundings (land3d.js). Pooled: everything is instanced once per world and only toggled afterwards.
 // Nothing here flashes: the furnace glow breathes on a 0.4 Hz sine and the clouds drift; Reduced motion freezes both
 // (and they are off anyway, since decExtras is). Colours come from the field's own look.
 import { T } from './maps.js';
@@ -25,10 +25,9 @@ export class Biome3D {
     this.parts = {}; this.t = 0; this._key = null;
     const m = game.map, rnd = lcg(0x9e3779b1 ^ (m.cols * 31 + m.rows));
     if (this.biome === 'sunken') this.buildWater(game);
+    if (this.biome === 'sky') this.buildSky(m, B, rnd);   // the islands' undersides are part of the field on every setting
     if (extras) {
-      if (this.biome === 'sky') this.buildSky(m, B, rnd);
-      else if (this.biome === 'foundry') this.buildFoundry(m, B, rnd);
-      else if (this.biome === 'sunken') this.buildCauseways(m, B);
+      if (this.biome === 'foundry') this.buildFoundry(m, B, rnd);
     }
   }
 
@@ -52,20 +51,21 @@ export class Biome3D {
     const THREE = this.THREE, cols = m.cols, rows = m.rows;
     const land = [];
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const t = m.tileAt(x, y); if (t !== T.WATER) land.push([x, y]); }
-    const rock = new THREE.MeshLambertMaterial({ color: new THREE.Color(shade(B.grass, -0.45)), flatShading: true });
+    const rock = new THREE.MeshLambertMaterial({ color: '#a27a66', flatShading: true });
     const im = new THREE.InstancedMesh(new THREE.ConeGeometry(0.62, 1, 5), rock, land.length), mx = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));
     land.forEach(([x, y], i) => {
       // taller under the middle of an island, shallow at its rim
       let nb = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (m.tileAt(x + dx, y + dy) !== T.WATER && x + dx >= 0 && y + dy >= 0 && x + dx < cols && y + dy < rows) nb++;
-      const h = 0.5 + nb * 0.45 + rnd() * 0.5;
+      const h = 0.35 + nb * 0.3 + rnd() * 0.4;
       mx.compose(new THREE.Vector3(x + 0.5, -0.08 - h / 2, y + 0.5), q, new THREE.Vector3(1, h, 1)); im.setMatrixAt(i, mx);
     });
     this.group.add(im);
+    if (!this.extras) return;
     const N = 26, puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.78, flatShading: true }), N);
     this.puffs = { im: puffs, base: [], N };
     for (let i = 0; i < N; i++) {
       const a = rnd() * TAU, r = Math.max(cols, rows) * (0.62 + rnd() * 0.5);
-      this.puffs.base.push({ x: cols / 2 + Math.cos(a) * r * 1.1, z: rows / 2 + Math.sin(a) * r * 0.8, y: -1.2 - rnd() * 2.2, s: 1.2 + rnd() * 2.2, sp: 0.15 + rnd() * 0.2, ph: rnd() * TAU });
+      this.puffs.base.push({ x: cols / 2 + Math.cos(a) * r * 1.1, z: rows / 2 + Math.sin(a) * r * 0.8, y: -4.5 - rnd() * 3, s: 1.2 + rnd() * 2.2, sp: 0.15 + rnd() * 0.2, ph: rnd() * TAU });
     }
     this.group.add(puffs);
   }
@@ -92,20 +92,6 @@ export class Biome3D {
       slag.forEach(([x, y], i) => { mx.makeTranslation(x + 0.5, 0.09, y + 0.5).multiply(rot); im.setMatrixAt(i, mx); });
       im.renderOrder = 5; this.group.add(im);
     }
-  }
-
-  // ---- Sunken City (DEC-194): the dry roads stand a little above the water on stone causeways ----
-  buildCauseways(m, B) {
-    const THREE = this.THREE, cols = m.cols, keys = new Set();
-    for (const p of m.paths) for (let i = 0; i < p.length - 1; i++) {
-      const a = p[i], b = p[i + 1], dx = Math.sign(b.x - a.x), dy = Math.sign(b.y - a.y);
-      let x = Math.floor(a.x), y = Math.floor(a.y); const x1 = Math.floor(b.x), y1 = Math.floor(b.y);
-      keys.add(y * cols + x); while (x !== x1 || y !== y1) { x += dx; y += dy; keys.add(y * cols + x); }
-    }
-    const list = [...keys].filter((k) => m.tiles[k] === T.PATH);
-    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.1, 0.98), new THREE.MeshLambertMaterial({ color: new THREE.Color(shade(B.path, -0.18)) }), list.length), mx = new THREE.Matrix4();
-    list.forEach((k, i) => { mx.makeTranslation((k % cols) + 0.5, 0.0, Math.floor(k / cols) + 0.5); im.setMatrixAt(i, mx); });
-    this.group.add(im);
   }
 
   // Per frame: which sheets are showing, and the slow drift. `reduced` freezes the motion.

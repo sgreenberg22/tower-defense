@@ -11,7 +11,7 @@ import { drawChampGround, drawChampShots2D } from './champion-draw.js';
 import { drawFloodLayer, drawGustWarn, drawSilentTower, drawPlatingRing, drawPlatingBar } from './biome-draw.js';   // v1.70.6 (B07)
 import { drawCastleBody, drawPalisade } from './castle-art.js';
 import { castleStage, towerStage, towerLook, CASTLE_LOOK, SMOKE_ALPHA } from './damage-stages.js';
-import { paintGround, paintRoads, paintCamps, paintProps, drawTreeV2, paintSea, paintLandings, paintDecorWater, drawDecorTree, paintConveyor } from './scenery.js';
+import { paintGround, paintRoads, paintCamps, paintProps, drawTreeV2, paintSea, paintLandings, paintDecorWater, drawDecorTree, paintConveyor, paintPonds, softShadow } from './scenery.js';
 
 export { roundRect, shade };
 
@@ -80,11 +80,55 @@ export const TRAILS = {
   monarch: ['#ffd45a', '#b58cff', '#ffffff'], eclipse: ['#2a2a44', '#ffd45a', '#ffffff'],
 };
 
+// The field's own light, painted into the background cache.
+function paintLight(g, W, H, bi) {
+  const warm = bi === 4 ? '150,170,255' : bi === 3 ? '255,170,110' : '255,232,168';
+  let gr = g.createLinearGradient(0, 0, W * 0.75, H);
+  gr.addColorStop(0, `rgba(${warm},0.2)`); gr.addColorStop(0.45, `rgba(${warm},0.02)`); gr.addColorStop(1, 'rgba(16,28,72,0.17)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  gr = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.58);
+  gr.addColorStop(0, 'rgba(12,20,30,0)'); gr.addColorStop(1, 'rgba(12,20,30,0.27)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+}
+
 // Castle smoke and embers (v1.70.4): option objects made once, not per puff.
 const SMOKE = { color: ['#6a6a6a', '#8a8a8a', '#a8a8a8'], speed: 0.25, life: 1.6, gravity: -0.8, size: 0.16, alpha: 0.55 };
 const EMBERS = { color: ['#ffb347', '#e0532f', '#ffd25e'], speed: 0.6, life: 0.7, gravity: -2.4, size: 0.05 };
 const IMPACT_SHAPES = ['spark', 'ember', 'mote', 'shard', 'drop'];
 const TOWER_SMOKE = { color: ['#6a6a6a', '#8a8a8a'], speed: 0.25, life: 1, gravity: -1, size: 0.1, alpha: 0.5 };
+// A build plot: a ring of dressed stones round a bed of raked earth, painted once per tile size.
+const plotCache = new Map();
+function plotSprite(px) {
+  if (typeof document === 'undefined') return null;
+  if (plotCache.has(px)) return plotCache.get(px);
+  const c = document.createElement('canvas'); c.width = px; c.height = px;
+  const g = c.getContext('2d'); g.scale(px, px); g.translate(0.5, 0.5);
+  softShadow(g, 0.05, 0.11, 0.49, 0.29, 0.4);
+  const oval = (y, rx, ry, fill) => { g.fillStyle = fill; g.beginPath(); g.ellipse(0, y, rx, ry, 0, 0, TAU); g.fill(); };
+  oval(0.065, 0.405, 0.235, '#4c4436');
+  oval(0.04, 0.39, 0.22, '#8f8470');
+  oval(-0.005, 0.39, 0.22, '#e4d9bd');
+  g.strokeStyle = 'rgba(70,56,36,0.55)'; g.lineWidth = 0.018;
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU + 0.2; g.beginPath(); g.moveTo(Math.cos(a) * 0.27, -0.005 + Math.sin(a) * 0.145); g.lineTo(Math.cos(a) * 0.39, -0.005 + Math.sin(a) * 0.22); g.stroke(); }
+  oval(-0.005, 0.275, 0.148, '#7a664a');
+  oval(0.008, 0.26, 0.132, '#b59c74');
+  g.strokeStyle = 'rgba(255,248,226,0.9)'; g.lineWidth = 0.018; g.beginPath(); g.ellipse(0, -0.012, 0.372, 0.204, 0, Math.PI * 1.05, Math.PI * 1.75); g.stroke();
+  // a mason's cross: build here
+  g.strokeStyle = 'rgba(78,58,32,0.6)'; g.lineWidth = 0.035; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(-0.075, 0.004); g.lineTo(0.075, 0.004); g.moveTo(0, -0.038); g.lineTo(0, 0.046); g.stroke();
+  if (plotCache.size > 12) plotCache.clear();
+  plotCache.set(px, c);
+  return c;
+}
+// The soft shadow every tower stands in, painted once.
+let footShadow = null;
+function towerShadow() {
+  if (footShadow || typeof document === 'undefined') return footShadow;
+  footShadow = document.createElement('canvas'); footShadow.width = 128; footShadow.height = 64;
+  softShadow(footShadow.getContext('2d'), 64, 32, 63, 31, 0.55);
+  return footShadow;
+}
+
 function makeScorchSprite() {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -245,6 +289,7 @@ export class Renderer {
     const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
     paintGround(g, m, ts, B, bi, rnd, PW);
     if (m.sea) paintSea(g, m, ts, B, bi, rnd);
+    if (!m.decor) paintPonds(g, m, ts, B, bi, rnd);
     paintProps(g, m, ts, B, bi, rnd);
     paintRoads(g, m, ts, B, bi, rnd);
     // Mud: wet, dark patches on the road that slow walkers.
@@ -305,12 +350,6 @@ export class Renderer {
         if (!this.noTall) drawRock(g, cx, cy, ts, B);
       } else if (t === T.WATER && m.decor && paintDecorWater(g, m, x, y, ts, rnd)) {
         // a December field's void, slag or sea (src/game/scenery.js)
-      } else if (t === T.WATER && !m.isSea?.(x, y)) {
-        g.fillStyle = bi === 2 ? '#bfe6f5' : bi === 3 ? '#e0632f' : '#5aa7d8';
-        roundRect(g, x * ts + ts * 0.04, y * ts + ts * 0.04, ts * 0.92, ts * 0.92, ts * 0.28); g.fill();
-        g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = ts * 0.04;
-        g.beginPath(); g.arc(cx - ts * 0.12, cy, ts * 0.12, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
-        g.beginPath(); g.arc(cx + ts * 0.14, cy + ts * 0.18, ts * 0.1, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
       } else if (t === T.TREE) {
         const tr = rnd(); if (!this.noTall) { if (m.decor) drawDecorTree(g, cx, cy, ts, m.decor, tr, bi); else drawTreeV2(g, cx, cy, ts, bi, tr); }
       }
@@ -323,8 +362,26 @@ export class Renderer {
     }
     // The enemy's war camps, where each road begins
     if (m.sea) paintLandings(g, m, ts, B, bi); else paintCamps(g, m, ts, B, bi);
-    // Board frame
-    if (!this.padRight && !m.sea) { g.strokeStyle = INK; g.lineWidth = ts * 0.06; g.strokeRect(0, 0, W, H); }
+    // Light: warm from the top left, cool toward the far corner, the edges drawn in. Baked, so it costs nothing per frame.
+    // (The 3D view borrows this picture for its ground and lights it itself.)
+    if (!this.noTall) paintLight(g, PW, H, bi);
+    // Water tiles that get live ripples.
+    this.ripples = [];
+    for (let y = 0; y < m.rows && this.ripples.length < 40; y++) for (let x = 0; x < m.cols && this.ripples.length < 40; x++) if (m.tileAt(x, y) === T.WATER && m.decor !== 'sky') this.ripples.push([x, y]);
+  }
+
+  // Slow rings on the water and glints that come and go.
+  drawWater(game) {
+    if (this.quality === 'low' || this.reduced || !this.ripples?.length) return;
+    const ctx = this.ctx, ts = this.ts, T0 = this.time, bi = game.biomeIdx ? game.biomeIdx() : biomeIndex(game.wave);
+    ctx.save(); ctx.lineWidth = Math.max(1, ts * 0.028); ctx.lineCap = 'round';
+    for (const [x, y] of this.ripples) {
+      const seed = x * 7.3 + y * 3.1, k = (T0 * 0.28 + seed * 0.137) % 1;
+      const cx = (x + 0.34 + ((seed * 0.31) % 0.32)) * ts, cy = (y + 0.36 + ((seed * 0.53) % 0.3)) * ts;
+      ctx.strokeStyle = bi === 3 ? `rgba(255,230,140,${0.7 * (1 - k)})` : `rgba(235,252,255,${0.65 * (1 - k)})`;
+      ctx.beginPath(); ctx.ellipse(cx, cy, ts * (0.04 + 0.18 * k), ts * (0.02 + 0.09 * k), 0, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // ---------- build plots ----------
@@ -341,25 +398,17 @@ export class Renderer {
       this.beginItem?.(p.x + 0.5, p.y + 0.55, game.map.tileAt(p.x, p.y) === T.HIGH ? 0.45 : 0); ts = this.ts;
       const cx = (p.x + 0.5) * ts, cy = (p.y + 0.55) * ts;
       const open = game.claimed.has(p.k);
-      ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(cx + ts * 0.03, cy + ts * 0.12, ts * 0.4, ts * 0.2, 0, 0, TAU); ctx.fill();
       if (open) {
         if (placing) {
-          ctx.fillStyle = `rgba(255,214,102,${0.18 + 0.22 * pulse})`;
-          ctx.beginPath(); ctx.ellipse(cx, cy, ts * 0.5, ts * 0.32, 0, 0, TAU); ctx.fill();
+          ctx.fillStyle = `rgba(255,214,102,${0.22 + 0.22 * pulse})`;
+          ctx.beginPath(); ctx.ellipse(cx, cy, ts * 0.52, ts * 0.33, 0, 0, TAU); ctx.fill();
         }
-        // Flagstone foundation
-        ctx.strokeStyle = INK; ctx.lineWidth = ts * 0.04;
-        ctx.fillStyle = '#9c927f'; ctx.beginPath(); ctx.ellipse(cx, cy + ts * 0.05, ts * 0.38, ts * 0.21, 0, 0, TAU); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#d8ceb6'; ctx.beginPath(); ctx.ellipse(cx, cy - ts * 0.01, ts * 0.38, ts * 0.21, 0, 0, TAU); ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = 'rgba(30,36,51,0.35)'; ctx.lineWidth = ts * 0.025;
-        ctx.beginPath(); ctx.ellipse(cx, cy - ts * 0.01, ts * 0.24, ts * 0.12, 0, 0, TAU); ctx.stroke();
-        for (let i = 0; i < 4; i++) {
-          const a = i * Math.PI / 2 + Math.PI / 4;
-          ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * ts * 0.24, cy - ts * 0.01 + Math.sin(a) * ts * 0.12); ctx.lineTo(cx + Math.cos(a) * ts * 0.37, cy - ts * 0.01 + Math.sin(a) * ts * 0.2); ctx.stroke();
-        }
-        if (p.high) { ctx.fillStyle = '#f2b33d'; ctx.beginPath(); ctx.moveTo(cx - ts * 0.07, cy + ts * 0.02); ctx.lineTo(cx, cy - ts * 0.07); ctx.lineTo(cx + ts * 0.07, cy + ts * 0.02); ctx.closePath(); ctx.fill(); }
+        const sp = plotSprite(Math.max(16, Math.round(ts * (this.dpr || 1))));
+        if (sp) ctx.drawImage(sp, cx - ts * 0.5, cy - ts * 0.5, ts, ts);
+        if (p.high) { ctx.fillStyle = '#f2b33d'; ctx.strokeStyle = INK; ctx.lineWidth = ts * 0.03; ctx.beginPath(); ctx.moveTo(cx - ts * 0.09, cy + ts * 0.03); ctx.lineTo(cx, cy - ts * 0.09); ctx.lineTo(cx + ts * 0.09, cy + ts * 0.03); ctx.closePath(); ctx.stroke(); ctx.fill(); }
       } else {
         // Overgrown ruin
+        ctx.fillStyle = 'rgba(14,24,18,0.22)'; ctx.beginPath(); ctx.ellipse(cx + ts * 0.05, cy + ts * 0.11, ts * 0.4, ts * 0.2, 0, 0, TAU); ctx.fill();
         ctx.strokeStyle = INK; ctx.lineWidth = ts * 0.035;
         ctx.fillStyle = '#7d7466';
         ctx.beginPath(); ctx.ellipse(cx, cy + ts * 0.04, ts * 0.34, ts * 0.17, 0, 0, TAU); ctx.fill(); ctx.stroke();
@@ -406,12 +455,16 @@ export class Renderer {
     const ctx = this.ctx, ts = this.ts;
     ctx.setTransform(this.dpr * (this.kx || 1), 0, 0, this.dpr, 0, 0);
     const B = this.biome(game);
-    ctx.fillStyle = this.padRight || this.maxStretch > 1 ? shade(B.grass, -0.05) : B.sky; ctx.fillRect(0, 0, this.vw || this.w, this.h);
+    // round the board: more field on a portrait phone, the war table elsewhere
+    const field = this.padRight || this.maxStretch > 1;
+    ctx.fillStyle = field ? shade(B.grass, -0.34) : '#21170f'; ctx.fillRect(0, 0, this.vw || this.w, this.h);
     this.buildBg(game);
     const [sx, sy] = fx.shakeOffset();
     ctx.save();
     ctx.translate(this.ox + sx * ts, this.oy + sy * ts);
+    if (!field && this.ox > 2 || !field && this.oy > 2) this.drawTableFrame(game);
     ctx.drawImage(this.bg, 0, 0, this.bg.width / this.dpr, game.map.rows * ts);
+    this.drawWater(game);
     this.drawPortals(game);
     if (fx.scorches.length) this.drawScorches(fx);   // DEC-280: shell scorch marks on the ground, under everything
     this.drawCloudShadows(game);
@@ -500,7 +553,7 @@ export class Renderer {
       else if (!fog || game.isVisible(it.e)) this.drawEnemy(it.e, game);
     }
     // a gold arrow over every tower the treasury can upgrade right now
-    if (this.hints !== 'off') for (const t of game.towers) if (upgradeReady(game, t)) { ctx.save(); ctx.translate(t.cx * ts, t.cy * ts); drawUpgradeArrow(ctx, ts, this.time, t.uid || 0); ctx.restore(); }
+    if (this.hints !== 'off') for (const t of game.towers) if (upgradeReady(game, t)) { ctx.save(); ctx.translate((t.cx + 0.34) * ts, t.cy * ts); drawUpgradeArrow(ctx, ts, this.time, t.uid || 0, -0.5); ctx.restore(); }
     // Arc Fences between linked Tesla Coils, orb to orb (the bright zap fires when a foe crosses).
     if (game.fences && game.fences.length) this.drawFences(game);
 
@@ -557,6 +610,14 @@ export class Renderer {
       const k = game.hazard.kind;
       ctx.fillStyle = k === 'sandstorm' ? 'rgba(230,190,110,0.16)' : k === 'blizzard' ? 'rgba(230,245,255,0.16)' : k === 'meteors' ? 'rgba(255,90,40,0.07)' : 'rgba(40,20,70,0.16)';
       ctx.fillRect(0, 0, this.vw || this.w, this.h);
+    }
+  }
+
+  // A brass-edged oak surround where the screen is bigger than the field.
+  drawTableFrame(game) {
+    const ctx = this.ctx, ts = this.ts, W = game.map.cols * ts + (this.padRight || 0) * ts, H = game.map.rows * ts;
+    for (const [d, col, w] of [[14, 'rgba(0,0,0,0.35)', 8], [8, '#3d2a1a', 9], [4, '#b78b3e', 3], [2, '#f1d48a', 1], [1, '#1b1009', 2]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = w; ctx.strokeRect(-d, -d, W + d * 2, H + d * 2);
     }
   }
 
@@ -754,6 +815,7 @@ export class Renderer {
     const x = t.cx * ts, y = t.cy * ts;
     ctx.save();
     ctx.translate(x, y);
+    if (!def.trap && !this.icon) { ctx.translate(0, ts * 0.3); ctx.scale(1.1, 1.1); ctx.translate(0, -ts * 0.3); }
     if (t.ally) ctx.globalAlpha *= 0.85;
     const skin = this.cosmetics.towerSkin;
     const [stone, stone2] = TOWER_SKINS[skin] || TOWER_SKINS.classic;
@@ -770,14 +832,18 @@ export class Renderer {
       ctx.restore();
       return;
     }
-    // shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(ts * 0.04, ts * 0.3, ts * 0.42, ts * 0.16, 0, 0, TAU); ctx.fill();
-    // base platform
+    // shadow, leaning away from the light
+    const fs = towerShadow();
+    if (fs) ctx.drawImage(fs, -ts * 0.4, ts * 0.05, ts * 1.04, ts * 0.52);
+    // base platform: a stone plinth with a lit top and a course of blocks
     const ruined = t.ruined;
-    ctx.fillStyle = ruined ? '#8a8a8a' : stone2;
-    roundRect(ctx, -ts * 0.36, -ts * 0.05, ts * 0.72, ts * 0.38, ts * 0.12); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = ruined ? '#9a9a9a' : stone;
-    roundRect(ctx, -ts * 0.36, -ts * 0.16, ts * 0.72, ts * 0.32, ts * 0.12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ruined ? '#8a8a8a' : this.lit(stone2);
+    roundRect(ctx, -ts * 0.38, -ts * 0.05, ts * 0.76, ts * 0.39, ts * 0.11); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ruined ? '#9a9a9a' : this.lit(stone);
+    roundRect(ctx, -ts * 0.38, -ts * 0.16, ts * 0.76, ts * 0.32, ts * 0.11); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(30,36,51,0.26)';
+    for (const bx of [-0.2, 0, 0.2]) ctx.fillRect(bx * ts, ts * 0.18, Math.max(1, ts * 0.022), ts * 0.14);
+    ctx.fillStyle = 'rgba(255,252,236,0.65)'; roundRect(ctx, -ts * 0.29, -ts * 0.135, ts * 0.52, ts * 0.04, ts * 0.02); ctx.fill();
     if (ruined) {
       ctx.fillStyle = '#7a7a7a';
       for (const [bx, by] of [[-0.15, -0.25], [0.1, -0.3], [0.02, -0.18]]) { ctx.beginPath(); ctx.arc(bx * ts, by * ts, ts * 0.1, 0, TAU); ctx.fill(); ctx.stroke(); }
@@ -793,22 +859,22 @@ export class Renderer {
     if (look?.tilt) { ctx.translate(0, ts * 0.1); ctx.rotate(look.tilt); ctx.translate(0, -ts * 0.1); }
     switch (t.type) {
       case 'archer': {
-        ctx.fillStyle = '#9a6a3c'; roundRect(ctx, -ts * 0.22, -ts * 0.62, ts * 0.44, ts * 0.52, ts * 0.06); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-ts * 0.3, -ts * 0.6); ctx.lineTo(0, -ts * 0.85); ctx.lineTo(ts * 0.3, -ts * 0.6); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#9a6a3c'); roundRect(ctx, -ts * 0.22, -ts * 0.62, ts * 0.44, ts * 0.52, ts * 0.06); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); ctx.beginPath(); ctx.moveTo(-ts * 0.3, -ts * 0.6); ctx.lineTo(0, -ts * 0.85); ctx.lineTo(ts * 0.3, -ts * 0.6); ctx.closePath(); ctx.fill(); ctx.stroke();
         // crew archer peeking from the window
-        ctx.fillStyle = '#2b2a35'; roundRect(ctx, -ts * 0.1, -ts * 0.5, ts * 0.2, ts * 0.22, ts * 0.04); ctx.fill();
+        ctx.fillStyle = this.lit('#2b2a35'); roundRect(ctx, -ts * 0.1, -ts * 0.5, ts * 0.2, ts * 0.22, ts * 0.04); ctx.fill();
         const hb = Math.sin(this.time * 2.2 + t.cx * 3) * ts * 0.012;
         ctx.fillStyle = '#f1c9a0'; ctx.beginPath(); ctx.arc(Math.cos(a) * ts * 0.03, -ts * 0.4 + hb, ts * 0.065, 0, TAU); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(Math.cos(a) * ts * 0.03, -ts * 0.42 + hb, ts * 0.07, Math.PI, TAU); ctx.fill();
+        ctx.fillStyle = this.lit(col); ctx.beginPath(); ctx.arc(Math.cos(a) * ts * 0.03, -ts * 0.42 + hb, ts * 0.07, Math.PI, TAU); ctx.fill();
         ctx.save(); ctx.translate(0, -ts * 0.38); ctx.rotate(a);
         ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = ts * 0.05; ctx.beginPath(); ctx.arc(-rec, 0, ts * 0.17, -1.1, 1.1); ctx.stroke();
         ctx.restore();
         break;
       }
       case 'cannon': {
-        ctx.fillStyle = '#6d5a48'; roundRect(ctx, -ts * 0.26, -ts * 0.36, ts * 0.52, ts * 0.28, ts * 0.08); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#6d5a48'); roundRect(ctx, -ts * 0.26, -ts * 0.36, ts * 0.52, ts * 0.28, ts * 0.08); ctx.fill(); ctx.stroke();
         ctx.save(); ctx.translate(0, -ts * 0.32); ctx.rotate(a);
-        ctx.fillStyle = col; roundRect(ctx, -ts * 0.08 - rec, -ts * 0.11, ts * 0.42, ts * 0.22, ts * 0.08); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); roundRect(ctx, -ts * 0.08 - rec, -ts * 0.11, ts * 0.42, ts * 0.22, ts * 0.08); ctx.fill(); ctx.stroke();
         ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(ts * 0.32 - rec, 0, ts * 0.06, 0, TAU); ctx.fill();
         ctx.restore();
         ctx.fillStyle = shade(col, -0.2); ctx.beginPath(); ctx.arc(0, -ts * 0.32, ts * 0.13, 0, TAU); ctx.fill(); ctx.stroke();
@@ -818,71 +884,71 @@ export class Renderer {
         break;
       }
       case 'mage': {
-        ctx.fillStyle = '#7d6aa8'; ctx.beginPath(); ctx.moveTo(-ts * 0.2, -ts * 0.1); ctx.lineTo(-ts * 0.12, -ts * 0.58); ctx.lineTo(ts * 0.12, -ts * 0.58); ctx.lineTo(ts * 0.2, -ts * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#7d6aa8'); ctx.beginPath(); ctx.moveTo(-ts * 0.2, -ts * 0.1); ctx.lineTo(-ts * 0.12, -ts * 0.58); ctx.lineTo(ts * 0.12, -ts * 0.58); ctx.lineTo(ts * 0.2, -ts * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
         const bob = Math.sin(this.time * 3 + t.cx) * ts * 0.04;
         ctx.fillStyle = 'rgba(199,155,255,0.35)'; ctx.beginPath(); ctx.arc(0, -ts * 0.75 + bob, ts * 0.22, 0, TAU); ctx.fill();
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, -ts * 0.75 + bob, ts * 0.14, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); ctx.beginPath(); ctx.arc(0, -ts * 0.75 + bob, ts * 0.14, 0, TAU); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-ts * 0.04, -ts * 0.79 + bob, ts * 0.04, 0, TAU); ctx.fill();
         // wizard behind the orb
         ctx.fillStyle = '#f1c9a0'; ctx.beginPath(); ctx.arc(0, -ts * 0.5, ts * 0.07, 0, TAU); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#4b3a7a'; ctx.beginPath(); ctx.moveTo(-ts * 0.1, -ts * 0.53); ctx.lineTo(0, -ts * 0.74 + bob * 0.3); ctx.lineTo(ts * 0.1, -ts * 0.53); ctx.closePath(); ctx.fill(); ctx.stroke();
-        for (let i = 0; i < 2; i++) { const o = this.time * 2.5 + i * Math.PI; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(Math.cos(o) * ts * 0.27, -ts * 0.75 + bob + Math.sin(o) * ts * 0.08, ts * 0.035, 0, TAU); ctx.fill(); }
+        ctx.fillStyle = this.lit('#4b3a7a'); ctx.beginPath(); ctx.moveTo(-ts * 0.1, -ts * 0.53); ctx.lineTo(0, -ts * 0.74 + bob * 0.3); ctx.lineTo(ts * 0.1, -ts * 0.53); ctx.closePath(); ctx.fill(); ctx.stroke();
+        for (let i = 0; i < 2; i++) { const o = this.time * 2.5 + i * Math.PI; ctx.fillStyle = this.lit(col); ctx.beginPath(); ctx.arc(Math.cos(o) * ts * 0.27, -ts * 0.75 + bob + Math.sin(o) * ts * 0.08, ts * 0.035, 0, TAU); ctx.fill(); }
         break;
       }
       case 'flak': {
-        ctx.fillStyle = '#5a5f6b'; roundRect(ctx, -ts * 0.24, -ts * 0.34, ts * 0.48, ts * 0.26, ts * 0.06); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#5a5f6b'); roundRect(ctx, -ts * 0.24, -ts * 0.34, ts * 0.48, ts * 0.26, ts * 0.06); ctx.fill(); ctx.stroke();
         ctx.save(); ctx.translate(0, -ts * 0.34); ctx.rotate(a);
-        ctx.fillStyle = col;
+        ctx.fillStyle = this.lit(col);
         for (const o of [-0.08, 0.08]) { roundRect(ctx, -ts * 0.04 - rec, o * ts - ts * 0.05, ts * 0.38, ts * 0.1, ts * 0.04); ctx.fill(); ctx.stroke(); }
         ctx.restore();
         break;
       }
       case 'mint': {
-        ctx.fillStyle = '#f3e3b5'; roundRect(ctx, -ts * 0.26, -ts * 0.56, ts * 0.52, ts * 0.46, ts * 0.05); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-ts * 0.32, -ts * 0.54); ctx.lineTo(0, -ts * 0.76); ctx.lineTo(ts * 0.32, -ts * 0.54); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#f3e3b5'); roundRect(ctx, -ts * 0.26, -ts * 0.56, ts * 0.52, ts * 0.46, ts * 0.05); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); ctx.beginPath(); ctx.moveTo(-ts * 0.32, -ts * 0.54); ctx.lineTo(0, -ts * 0.76); ctx.lineTo(ts * 0.32, -ts * 0.54); ctx.closePath(); ctx.fill(); ctx.stroke();
         const sp = (Math.sin(this.time * 2 + t.cx) + 1) / 2;
         ctx.fillStyle = '#f2b33d'; ctx.beginPath(); ctx.ellipse(0, -ts * 0.32, ts * 0.12 * (0.4 + 0.6 * sp), ts * 0.12, 0, 0, TAU); ctx.fill(); ctx.stroke();
         break;
       }
       case 'ballista': {
-        ctx.fillStyle = '#7a5130'; roundRect(ctx, -ts * 0.2, -ts * 0.34, ts * 0.4, ts * 0.24, ts * 0.06); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#7a5130'); roundRect(ctx, -ts * 0.2, -ts * 0.34, ts * 0.4, ts * 0.24, ts * 0.06); ctx.fill(); ctx.stroke();
         ctx.save(); ctx.translate(0, -ts * 0.3); ctx.rotate(a);
-        ctx.fillStyle = col; roundRect(ctx, -ts * 0.2 - rec, -ts * 0.05, ts * 0.52, ts * 0.1, ts * 0.03); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); roundRect(ctx, -ts * 0.2 - rec, -ts * 0.05, ts * 0.52, ts * 0.1, ts * 0.03); ctx.fill(); ctx.stroke();
         ctx.strokeStyle = INK; ctx.lineWidth = ts * 0.05; ctx.beginPath(); ctx.arc(ts * 0.06 - rec, 0, ts * 0.28, -1.2, 1.2); ctx.stroke();
         ctx.restore();
         break;
       }
       case 'barracks': {
-        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-ts * 0.32, -ts * 0.08); ctx.lineTo(0, -ts * 0.62); ctx.lineTo(ts * 0.32, -ts * 0.08); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); ctx.beginPath(); ctx.moveTo(-ts * 0.32, -ts * 0.08); ctx.lineTo(0, -ts * 0.62); ctx.lineTo(ts * 0.32, -ts * 0.08); ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.fillStyle = shade(col, -0.3); ctx.beginPath(); ctx.moveTo(-ts * 0.08, -ts * 0.08); ctx.lineTo(0, -ts * 0.3); ctx.lineTo(ts * 0.08, -ts * 0.08); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = INK; ctx.beginPath(); ctx.moveTo(0, -ts * 0.62); ctx.lineTo(0, -ts * 0.82); ctx.stroke();
-        ctx.fillStyle = '#f2b33d'; ctx.beginPath(); ctx.moveTo(0, -ts * 0.82); ctx.lineTo(ts * 0.18, -ts * 0.76); ctx.lineTo(0, -ts * 0.7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#f2b33d'); ctx.beginPath(); ctx.moveTo(0, -ts * 0.82); ctx.lineTo(ts * 0.18, -ts * 0.76); ctx.lineTo(0, -ts * 0.7); ctx.fill(); ctx.stroke();
         
         break;
       }
       case 'catapult': {
-        ctx.fillStyle = '#8a6a44'; roundRect(ctx, -ts * 0.26, -ts * 0.28, ts * 0.52, ts * 0.18, ts * 0.05); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#8a6a44'); roundRect(ctx, -ts * 0.26, -ts * 0.28, ts * 0.52, ts * 0.18, ts * 0.05); ctx.fill(); ctx.stroke();
         const arm = -Math.PI * 0.75 + (t.recoil || 0) * 1.4;
         ctx.save(); ctx.translate(-ts * 0.05, -ts * 0.26); ctx.rotate(arm);
-        ctx.fillStyle = col; roundRect(ctx, 0, -ts * 0.04, ts * 0.5, ts * 0.08, ts * 0.03); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); roundRect(ctx, 0, -ts * 0.04, ts * 0.5, ts * 0.08, ts * 0.03); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#5a4a3a'; ctx.beginPath(); ctx.arc(ts * 0.5, 0, ts * 0.08, 0, TAU); ctx.fill(); ctx.stroke();
         ctx.restore();
         break;
       }
       case 'artillery': {
         // Armoured gun carriage on two wheels with a long barrel that follows its target.
-        ctx.fillStyle = '#6a5a48'; roundRect(ctx, -ts * 0.3, -ts * 0.2, ts * 0.6, ts * 0.14, ts * 0.04); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#6a5a48'); roundRect(ctx, -ts * 0.3, -ts * 0.2, ts * 0.6, ts * 0.14, ts * 0.04); ctx.fill(); ctx.stroke();
         for (const wx of [-0.2, 0.2]) { ctx.fillStyle = '#4a3d30'; ctx.beginPath(); ctx.arc(wx * ts, -ts * 0.12, ts * 0.1, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#9a8468'; ctx.beginPath(); ctx.arc(wx * ts, -ts * 0.12, ts * 0.035, 0, TAU); ctx.fill(); }
-        ctx.fillStyle = '#7d4a38'; roundRect(ctx, -ts * 0.17, -ts * 0.42, ts * 0.34, ts * 0.24, ts * 0.05); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#7d4a38'); roundRect(ctx, -ts * 0.17, -ts * 0.42, ts * 0.34, ts * 0.24, ts * 0.05); ctx.fill(); ctx.stroke();
         ctx.save(); ctx.translate(0, -ts * 0.36); ctx.scale(Math.cos(a) >= 0 ? 1 : -1, 1); ctx.rotate(-0.55);
         const rc = (t.recoil || 0) * ts * 0.1;
-        ctx.fillStyle = col; roundRect(ctx, -rc, -ts * 0.07, ts * 0.52, ts * 0.14, ts * 0.05); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); roundRect(ctx, -rc, -ts * 0.07, ts * 0.52, ts * 0.14, ts * 0.05); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#2b2623'; ctx.fillRect(ts * 0.46 - rc, -ts * 0.09, ts * 0.09, ts * 0.18); ctx.strokeRect(ts * 0.46 - rc, -ts * 0.09, ts * 0.09, ts * 0.18);
         ctx.restore();
         break;
       }
       case 'tesla': {
-        ctx.fillStyle = '#4b5566'; roundRect(ctx, -ts * 0.14, -ts * 0.66, ts * 0.28, ts * 0.58, ts * 0.06); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#4b5566'); roundRect(ctx, -ts * 0.14, -ts * 0.66, ts * 0.28, ts * 0.58, ts * 0.06); ctx.fill(); ctx.stroke();
         ctx.strokeStyle = col; ctx.lineWidth = ts * 0.05;
         for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(0, -ts * (0.25 + i * 0.14), ts * 0.2, ts * 0.06, 0, 0, TAU); ctx.stroke(); }
         ctx.fillStyle = '#d6fbff'; ctx.strokeStyle = INK; ctx.lineWidth = ts * 0.04; ctx.beginPath(); ctx.arc(0, -ts * 0.74, ts * 0.11, 0, TAU); ctx.fill(); ctx.stroke();
@@ -890,7 +956,7 @@ export class Renderer {
         break;
       }
       case 'frost': {
-        ctx.fillStyle = col;
+        ctx.fillStyle = this.lit(col);
         ctx.beginPath(); ctx.moveTo(0, -ts * 0.95); ctx.lineTo(ts * 0.16, -ts * 0.35); ctx.lineTo(0, -ts * 0.08); ctx.lineTo(-ts * 0.16, -ts * 0.35); ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#e8f8ff';
         ctx.beginPath(); ctx.moveTo(-ts * 0.18, -ts * 0.55); ctx.lineTo(-ts * 0.08, -ts * 0.3); ctx.lineTo(-ts * 0.28, -ts * 0.22); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -898,19 +964,19 @@ export class Renderer {
         break;
       }
       case 'obelisk': {
-        ctx.fillStyle = '#e9d9a6'; ctx.beginPath(); ctx.moveTo(-ts * 0.16, -ts * 0.1); ctx.lineTo(-ts * 0.1, -ts * 0.8); ctx.lineTo(0, -ts * 0.95); ctx.lineTo(ts * 0.1, -ts * 0.8); ctx.lineTo(ts * 0.16, -ts * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#e9d9a6'); ctx.beginPath(); ctx.moveTo(-ts * 0.16, -ts * 0.1); ctx.lineTo(-ts * 0.1, -ts * 0.8); ctx.lineTo(0, -ts * 0.95); ctx.lineTo(ts * 0.1, -ts * 0.8); ctx.lineTo(ts * 0.16, -ts * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
         const g = 0.5 + 0.5 * Math.sin(this.time * 4);
         ctx.fillStyle = `rgba(245,197,66,${0.5 + 0.5 * g})`; ctx.beginPath(); ctx.arc(0, -ts * 0.78, ts * 0.08, 0, TAU); ctx.fill();
         break;
       }
       case 'gatling': {
-        ctx.fillStyle = '#7a5a3a'; roundRect(ctx, -ts * 0.24, -ts * 0.42, ts * 0.48, ts * 0.34, ts * 0.06); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = col; roundRect(ctx, -ts * 0.28, -ts * 0.52, ts * 0.56, ts * 0.14, ts * 0.05); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#7a5a3a'); roundRect(ctx, -ts * 0.24, -ts * 0.42, ts * 0.48, ts * 0.34, ts * 0.06); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); roundRect(ctx, -ts * 0.28, -ts * 0.52, ts * 0.56, ts * 0.14, ts * 0.05); ctx.fill(); ctx.stroke();
         ctx.save(); ctx.translate(0, -ts * 0.4); ctx.rotate(a);
         const spin = (this.time * (3 + 24 * (t.heat || 0))) % TAU;
         for (let b = 0; b < 3; b++) {
           const off = Math.sin(spin + (b * TAU) / 3) * ts * 0.075;
-          ctx.fillStyle = '#4a4f5c'; roundRect(ctx, ts * 0.04 - rec, off - ts * 0.025, ts * 0.34, ts * 0.05, ts * 0.02); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = this.lit('#4a4f5c'); roundRect(ctx, ts * 0.04 - rec, off - ts * 0.025, ts * 0.34, ts * 0.05, ts * 0.02); ctx.fill(); ctx.stroke();
         }
         ctx.fillStyle = '#2b2a35'; ctx.beginPath(); ctx.arc(0, 0, ts * 0.1, 0, TAU); ctx.fill(); ctx.stroke();
         if ((t.heat || 0) > 0.5) { ctx.fillStyle = `rgba(255,${160 - 100 * t.heat},60,${0.3 + 0.4 * t.heat})`; ctx.beginPath(); ctx.arc(ts * 0.36, 0, ts * 0.09, 0, TAU); ctx.fill(); }
@@ -918,8 +984,8 @@ export class Renderer {
         break;
       }
       case 'venom': {
-        ctx.fillStyle = '#4d5a3a'; ctx.beginPath(); ctx.moveTo(-ts * 0.2, -ts * 0.1); ctx.lineTo(-ts * 0.12, -ts * 0.6); ctx.lineTo(ts * 0.12, -ts * 0.6); ctx.lineTo(ts * 0.2, -ts * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, -ts * 0.74, ts * 0.2, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#4d5a3a'); ctx.beginPath(); ctx.moveTo(-ts * 0.2, -ts * 0.1); ctx.lineTo(-ts * 0.12, -ts * 0.6); ctx.lineTo(ts * 0.12, -ts * 0.6); ctx.lineTo(ts * 0.2, -ts * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); ctx.beginPath(); ctx.arc(0, -ts * 0.74, ts * 0.2, 0, TAU); ctx.fill(); ctx.stroke();
         const bub = 0.5 + 0.5 * Math.sin(this.time * 5 + t.cx);
         ctx.fillStyle = `rgba(205,255,140,${0.5 + 0.4 * bub})`; ctx.beginPath(); ctx.arc(-ts * 0.05, -ts * (0.76 + 0.03 * bub), ts * 0.06, 0, TAU); ctx.fill();
         ctx.beginPath(); ctx.arc(ts * 0.07, -ts * 0.7, ts * 0.04, 0, TAU); ctx.fill();
@@ -931,9 +997,9 @@ export class Renderer {
         ctx.beginPath(); ctx.moveTo(-ts * 0.3, -ts * 0.08); ctx.lineTo(-ts * 0.05, -ts * 0.62); ctx.lineTo(ts * 0.05, -ts * 0.62); ctx.lineTo(ts * 0.3, -ts * 0.08); ctx.lineTo(ts * 0.18, -ts * 0.08); ctx.lineTo(0, -ts * 0.46); ctx.lineTo(-ts * 0.18, -ts * 0.08); ctx.closePath(); ctx.fill(); ctx.stroke();
         const sw = (t.recoil || 0);
         ctx.save(); ctx.translate(0, -ts * 0.6); ctx.rotate(-0.9 + sw * 1.9);
-        ctx.fillStyle = '#9a6a3c'; roundRect(ctx, -ts * 0.46, -ts * 0.035, ts * 0.8, ts * 0.07, ts * 0.02); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit('#9a6a3c'); roundRect(ctx, -ts * 0.46, -ts * 0.035, ts * 0.8, ts * 0.07, ts * 0.02); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#4a4f5c'; ctx.beginPath(); ctx.arc(-ts * 0.42, 0, ts * 0.1, 0, TAU); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ts * 0.34, 0, ts * 0.06, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); ctx.beginPath(); ctx.arc(ts * 0.34, 0, ts * 0.06, 0, TAU); ctx.fill(); ctx.stroke();
         ctx.restore();
         break;
       }
@@ -948,7 +1014,7 @@ export class Renderer {
       case 'sanctum': {
         ctx.fillStyle = '#f1ead2';
         for (const sx of [-0.2, 0.2]) { roundRect(ctx, sx * ts - ts * 0.05, -ts * 0.58, ts * 0.1, ts * 0.46, ts * 0.03); ctx.fill(); ctx.stroke(); }
-        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-ts * 0.32, -ts * 0.56); ctx.lineTo(0, -ts * 0.82); ctx.lineTo(ts * 0.32, -ts * 0.56); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = this.lit(col); ctx.beginPath(); ctx.moveTo(-ts * 0.32, -ts * 0.56); ctx.lineTo(0, -ts * 0.82); ctx.lineTo(ts * 0.32, -ts * 0.56); ctx.closePath(); ctx.fill(); ctx.stroke();
         const gl = 0.5 + 0.5 * Math.sin(this.time * 2.5 + t.cx);
         ctx.fillStyle = `rgba(255,236,150,${0.45 + 0.4 * gl})`; ctx.beginPath(); ctx.arc(0, -ts * 0.36, ts * (0.09 + 0.02 * gl), 0, TAU); ctx.fill();
         ctx.strokeStyle = `rgba(255,236,150,${0.5 + 0.4 * gl})`; ctx.lineWidth = ts * 0.03;
@@ -981,6 +1047,23 @@ export class Renderer {
       if (this.selected === t) { ctx.strokeStyle = '#f2b33d'; ctx.lineWidth = ts * 0.05; ctx.beginPath(); ctx.ellipse(0, ts * 0.12, ts * 0.46, ts * 0.22, 0, 0, TAU); ctx.stroke(); }
     }
     ctx.restore();
+  }
+
+  // Light falls from the left: a three-tone fill across the tower's width, made once per colour and tile size.
+  lit(col) {
+    if (!/^#[0-9a-f]{6}$/i.test(col)) return col;
+    const key = col + '|' + this.ts;
+    const cache = this.litCache || (this.litCache = new Map());
+    let gr = cache.get(key);
+    if (!gr) {
+      const w = this.ts * 0.34;
+      gr = this.ctx.createLinearGradient(-w, 0, w, 0);
+      if (!gr?.addColorStop) return col;
+      gr.addColorStop(0, shade(col, 0.3)); gr.addColorStop(0.42, col); gr.addColorStop(1, shade(col, -0.26));
+      if (cache.size > 200) cache.clear();
+      cache.set(key, gr);
+    }
+    return gr;
   }
 
   // Upgrade flair, drawn in the tower's local space: pennant, gold trim, gems, mastery aura.
@@ -1574,13 +1657,21 @@ function hexA(hex, a) {
 }
 
 export function drawRock(g, cx, cy, ts, B) {
-  g.fillStyle = 'rgba(0,0,0,0.2)'; g.beginPath(); g.ellipse(cx + ts * 0.04, cy + ts * 0.25, ts * 0.38, ts * 0.14, 0, 0, TAU); g.fill();
-  g.fillStyle = '#9aa1b0'; g.strokeStyle = INK; g.lineWidth = ts * 0.04;
-  g.beginPath(); g.moveTo(cx - ts * 0.38, cy + ts * 0.22); g.lineTo(cx - ts * 0.3, cy - ts * 0.15); g.lineTo(cx - ts * 0.05, cy - ts * 0.32); g.lineTo(cx + ts * 0.28, cy - ts * 0.18); g.lineTo(cx + ts * 0.38, cy + ts * 0.22); g.closePath(); g.fill(); g.stroke();
-  g.fillStyle = '#c3c8d2'; g.beginPath(); g.moveTo(cx - ts * 0.22, cy - ts * 0.1); g.lineTo(cx - ts * 0.05, cy - ts * 0.24); g.lineTo(cx + ts * 0.05, cy - ts * 0.05); g.closePath(); g.fill();
+  const bare = B.grass === '#dfeef5';
+  softShadow(g, cx + ts * 0.14, cy + ts * 0.22, ts * 0.5, ts * 0.22, 0.4);
+  const base = bare ? '#a9c0d0' : '#98a0a8';
+  const poly = (fill, pts) => { g.fillStyle = fill; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(cx + x * ts, cy + y * ts) : g.moveTo(cx + x * ts, cy + y * ts))); g.closePath(); g.fill(); };
+  g.lineJoin = 'round'; g.strokeStyle = shade(base, -0.55); g.lineWidth = ts * 0.045;
+  const hull = [[-0.37, 0.2], [-0.27, -0.12], [-0.05, -0.29], [0.2, -0.2], [0.36, 0.04], [0.34, 0.22], [0.02, 0.29]];
+  poly(base, hull); g.stroke();
+  poly(shade(base, 0.32), [[-0.27, -0.12], [-0.05, -0.29], [0.2, -0.2], [0.04, -0.06], [-0.13, -0.03]]);
+  poly(shade(base, 0.14), [[-0.37, 0.2], [-0.27, -0.12], [-0.13, -0.03], [-0.1, 0.24]]);
+  poly(shade(base, -0.22), [[0.04, -0.06], [0.2, -0.2], [0.36, 0.04], [0.34, 0.22], [0.02, 0.29]]);
+  poly(shade(base, -0.02), [[0.18, 0.28], [0.3, 0.08], [0.44, 0.2], [0.4, 0.29]]); g.stroke();
+  if (bare) poly('#ffffff', [[-0.24, -0.13], [-0.05, -0.29], [0.18, -0.21], [0.08, -0.12], [-0.06, -0.17]]);
+  else if (B.grass !== '#5a4a48') { g.fillStyle = 'rgba(90,140,60,0.75)'; g.beginPath(); g.ellipse(cx - ts * 0.2, cy + ts * 0.19, ts * 0.15, ts * 0.06, -0.2, 0, TAU); g.fill(); }
 }
 
-// Small icon renderer used by the UI (tower buttons, bestiary, previews).
 export function drawIcon(canvas, kind, id, opts = {}) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const size = opts.size || 48;

@@ -151,7 +151,6 @@ About 4–9 D1 writes per finished run, plus two for World Stats (one usage reco
 - **World Stats are counted on trust, like the boards.** Every id and number is validated and bounded, and tallies that do not add up to the run's own kill count are dropped, but a determined cheater could still skew the Realm's percentages a little.
 - **Clan donations trust the client's Renown count** (it's a single-player currency stored on your device).
 - The name filter is a word list: it blocks the obvious, may miss creative spellings, and occasionally catches an innocent word.
-- Google Fonts load from the web; offline you get system fonts.
 
 ## Name ideas
 
@@ -159,7 +158,7 @@ The working title is Bastion Siege. Alternatives worth checking at a registrar: 
 
 ## Credits
 
-All art is procedurally drawn on canvas. All sounds are synthesized with WebAudio. Fonts: Baloo 2 and Grenze Gotisch (SIL Open Font License) via Google Fonts.
+All art is procedurally drawn on canvas. All sounds are synthesized with WebAudio. Fonts: Baloo 2 and Grenze Gotisch (SIL Open Font License), self-hosted in `vendor/fonts/` so they work offline.
 
 ## The Realm (co-op) — v1.1
 
@@ -1429,3 +1428,11 @@ Sky Islands, Clockwork Foundry and Sunken City as map-bound biomes with hazards.
 - **Server** (`biomeRunReason` in `src/game/rules.js`, run by `validateRun` for `POST runs`): a biome field is refused on the Daily, siege, trial and every new-mode board with reason `biome fields are not on that board`. Head counts and score values are unchanged by biome rules, so the wave and score bounds are the same.
 - **Balance** (`docs/sim/RESULTS.md`, DEC-199): 50 runs per field at keep 0 against Meadow's 45.3 over the same seeds: Cloudbridge 48.4, Windspire 49.6, Floating Steps 46.7, The Crucible 45.3, Gearworks 43.5, Drowned Plaza 43.2, Coral Stairs 42.5: all within 20%. Keep 2 (6 runs, Meadow 58.2): Cloudbridge 53.7, Windspire 53.2, Floating Steps 50.8, The Crucible 60.8, Gearworks 55.2, Drowned Plaza 51.3, Coral Stairs 58.7. The 13 old fields give the same waves before and after.
 - Tests: `tests/dec-biomes.test.mjs` (the cycle untouched and the old waves digest-identical to `tests/fixtures/waves-1.70.5.json`, rules only on biome fields, sky share, gust, plating, flood purity and determinism through `rng.fork`, closed road, silent towers and traps, mid-flood save resume, portrait basins, FlashGuard and pattern use, the server rule, strings and Codex pages).
+
+## A new look — v1.71.0
+
+A visual overhaul; no rule or balance changes.
+
+- **Interface**: `css/theme.css` is layered over `style.css` and `polish.css` and holds the war-table tokens (oak, iron, brass, royal enamel, parchment) and the generated textures. Seasonal themes still tint it, and high contrast switches the materials off. Fonts are self-hosted in `vendor/fonts/` and are part of the offline shell.
+- **Classic view**: the ground, roads, pools and scenery are painted once per field and cached; only water ripples are drawn each frame, and not on low quality or with reduced motion.
+- **3D view**: `look3d.js` (palettes per land), `ground3d.js` (the painted board), `land3d.js` and `sky3d.js` (the country and sky around it), `water3d.js`, `flora3d.js` and `bake3d.js` (merged models, fewer draw calls).

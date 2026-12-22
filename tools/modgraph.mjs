@@ -27,7 +27,7 @@ export function moduleGraph(entry = 'src/main.js') {
 }
 
 // The static files besides modules that the shell needs to open.
-export const SHELL_STATIC = ['./', 'index.html', 'css/style.css', 'css/polish.css', 'icons/manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg'];
+export const SHELL_STATIC = ['./', 'index.html', 'css/style.css', 'css/polish.css', 'css/theme.css', 'vendor/fonts/baloo-2-latin-wght-normal.woff2', 'vendor/fonts/baloo-2-latin-ext-wght-normal.woff2', 'vendor/fonts/grenze-gotisch-latin-wght-normal.woff2', 'vendor/fonts/grenze-gotisch-latin-ext-wght-normal.woff2', 'icons/manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg'];
 export const shellList = () => [...SHELL_STATIC, ...moduleGraph()];
 
 // The list as sw.js holds it, between its SHELL markers.

@@ -2,23 +2,26 @@
 // the game version, so a deploy that bumps VERSION (and this file with it) replaces the whole cache. API calls are never cached.
 // v1.70: the shell list below is every module src/main.js reaches (tools/modgraph.mjs --write keeps it; a test checks it),
 // so a phone that closed the game before the worker took over still opens it offline next time.
-const VERSION = '1.70.6';
+const VERSION = '1.71.0';
 const CACHE = `bastion-shell-${VERSION}`;
 const SHELL = [
 // SHELL:start
   './', 'index.html', 'css/style.css', 'css/polish.css',
-  'icons/manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
-  'icons/icon.svg', 'src/core/migrate.js', 'src/core/plural.js', 'src/core/rng.js',
-  'src/data/balance.js', 'src/data/events.js', 'src/data/prestige.js', 'src/game/assault.js',
-  'src/game/audio.js', 'src/game/autobuild.js', 'src/game/biome-draw.js', 'src/game/biome3d.js',
-  'src/game/biomes.js', 'src/game/castle-art.js', 'src/game/champion-draw.js', 'src/game/champion.js',
-  'src/game/commander.js', 'src/game/counters.js', 'src/game/damage-stages.js', 'src/game/daynight.js',
-  'src/game/dominion.js', 'src/game/draw-util.js', 'src/game/economy.js', 'src/game/engine.js',
-  'src/game/fx.js', 'src/game/fx3d.js', 'src/game/garrison.js', 'src/game/hints-draw.js',
-  'src/game/living.js', 'src/game/mapgen.js', 'src/game/maps.js', 'src/game/models3d.js',
-  'src/game/modes.js', 'src/game/naval.js', 'src/game/quality.js', 'src/game/realmmap.js',
-  'src/game/render.js', 'src/game/render3d.js', 'src/game/rules.js', 'src/game/scenery.js',
-  'src/game/sprites.js', 'src/game/troop-sprites.js', 'src/game/units3d.js', 'src/game/waves.js',
+  'css/theme.css', 'vendor/fonts/baloo-2-latin-wght-normal.woff2', 'vendor/fonts/baloo-2-latin-ext-wght-normal.woff2', 'vendor/fonts/grenze-gotisch-latin-wght-normal.woff2',
+  'vendor/fonts/grenze-gotisch-latin-ext-wght-normal.woff2', 'icons/manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
+  'icons/icon-512.png', 'icons/icon.svg', 'src/core/migrate.js', 'src/core/plural.js',
+  'src/core/rng.js', 'src/data/balance.js', 'src/data/events.js', 'src/data/prestige.js',
+  'src/game/assault.js', 'src/game/audio.js', 'src/game/autobuild.js', 'src/game/bake3d.js',
+  'src/game/biome-draw.js', 'src/game/biome3d.js', 'src/game/biomes.js', 'src/game/castle-art.js',
+  'src/game/champion-draw.js', 'src/game/champion.js', 'src/game/commander.js', 'src/game/counters.js',
+  'src/game/damage-stages.js', 'src/game/daynight.js', 'src/game/dominion.js', 'src/game/draw-util.js',
+  'src/game/economy.js', 'src/game/engine.js', 'src/game/flora3d.js', 'src/game/fx.js',
+  'src/game/fx3d.js', 'src/game/garrison.js', 'src/game/ground3d.js', 'src/game/hints-draw.js',
+  'src/game/land3d.js', 'src/game/living.js', 'src/game/look3d.js', 'src/game/mapgen.js',
+  'src/game/maps.js', 'src/game/models3d.js', 'src/game/modes.js', 'src/game/naval.js',
+  'src/game/quality.js', 'src/game/realmmap.js', 'src/game/render.js', 'src/game/render3d.js',
+  'src/game/rules.js', 'src/game/scenery.js', 'src/game/sky3d.js', 'src/game/sprites.js',
+  'src/game/troop-sprites.js', 'src/game/units3d.js', 'src/game/water3d.js', 'src/game/waves.js',
   'src/game/weather3d.js', 'src/game/worldstats.js', 'src/main.js', 'src/meta/achievements.js',
   'src/meta/adaptive.js', 'src/meta/attackrecap.js', 'src/meta/campaign.js', 'src/meta/codex.js',
   'src/meta/defeat.js', 'src/meta/dominionrecap.js', 'src/meta/events.js', 'src/meta/insights.js',

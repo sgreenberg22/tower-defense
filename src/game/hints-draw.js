@@ -1,6 +1,6 @@
 // Readability hints borrowed from the best mobile tower defence games, shared by the 2D and 3D views:
 // - chevrons that flow along every road between waves, so you see at a glance which way the horde will come;
-// - a bobbing gold arrow over every tower you can afford to upgrade right now.
+// - a small gold badge beside every tower you can afford to upgrade right now.
 // Everything draws in tile space (x, y on the map times `ts` pixels per tile) on whatever canvas the caller hands in.
 import { TOWERS, TIER } from '../data/balance.js';
 import { TAU } from './draw-util.js';
@@ -47,15 +47,15 @@ export function upgradeReady(game, t) {
   return game.canUpgrade(t);
 }
 
-// A small gold arrow bobbing over a tower at the origin (call with the context translated to the tower's foot).
-export function drawUpgradeArrow(ctx, ts, time, phase = 0, y0 = -1.18) {
-  const bob = Math.sin(time * 4.2 + phase) * ts * 0.06, y = ts * y0 + bob, s = Math.max(6, ts * 0.21);
+// A small brass badge with a chevron: "you can upgrade this one". It sits by the tower without covering it, and only
+// breathes a little, so a field full of them stays calm. (Call with the context translated to the tower's foot.)
+export function drawUpgradeArrow(ctx, ts, time, phase = 0, y0 = -1.05) {
+  const s = Math.max(5.5, ts * 0.125), y = ts * y0 + Math.sin(time * 2.4 + phase) * ts * 0.018;
   ctx.save();
   ctx.translate(0, y);
-  ctx.fillStyle = 'rgba(30,24,16,0.55)'; ctx.beginPath(); ctx.arc(0, 0, s * 1.25, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#ffd666'; ctx.strokeStyle = '#3a2a10'; ctx.lineWidth = Math.max(1.2, s * 0.18); ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(0, -s * 0.85); ctx.lineTo(s * 0.75, 0); ctx.lineTo(s * 0.3, 0); ctx.lineTo(s * 0.3, s * 0.75); ctx.lineTo(-s * 0.3, s * 0.75); ctx.lineTo(-s * 0.3, 0); ctx.lineTo(-s * 0.75, 0);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffd666'; ctx.strokeStyle = '#3a2408'; ctx.lineWidth = Math.max(1.2, s * 0.24); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(0, 0, s, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = Math.max(1.4, s * 0.3);
+  ctx.beginPath(); ctx.moveTo(-s * 0.48, s * 0.18); ctx.lineTo(0, -s * 0.34); ctx.lineTo(s * 0.48, s * 0.18); ctx.stroke();
   ctx.restore();
 }

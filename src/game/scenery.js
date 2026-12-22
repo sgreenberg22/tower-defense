@@ -10,34 +10,96 @@ const rgba = (hex, a) => {
 // Curb stones by land: meadow, dunes, frostlands, ashlands, shadowfen.
 const CURB = ['#a39b8c', '#c4a574', '#9fb2c4', '#6f564c', '#6b6a8a'];
 
+// A soft round shadow with a feathered edge. Light comes from the top left everywhere on the field, so shadows lean right and down.
+export function softShadow(g, x, y, rx, ry, a = 0.34) {
+  g.save(); g.translate(x, y); g.scale(1, ry / rx);
+  const gr = g.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx);
+  gr.addColorStop(0, `rgba(14,24,18,${a})`); gr.addColorStop(0.65, `rgba(14,24,18,${a * 0.7})`); gr.addColorStop(1, 'rgba(14,24,18,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, TAU); g.fill(); g.restore();
+}
+function blotch(g, x, y, r, col, a) {
+  const gr = g.createRadialGradient(x, y, 0, x, y, r);
+  gr.addColorStop(0, rgba(col, a)); gr.addColorStop(0.6, rgba(col, a * 0.55)); gr.addColorStop(1, rgba(col, 0));
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+}
+// What grows or lies on each land's ground besides its base colour: warm and cool washes for the painted look.
+const WASH = [['#d8e86a', '#2f7a58'], ['#ffe2a0', '#c08a48'], ['#ffffff', '#8fb4d8'], ['#a8705a', '#2e2426'], ['#8aa06a', '#2a2a52']];
+
 // ---------- ground ----------
 export function paintGround(g, m, ts, B, bi, rnd, width = null) {
-  const W = width || m.cols * ts, H = m.rows * ts;
+  const W = width || m.cols * ts, H = m.rows * ts, tiles = (W / ts) * m.rows;
+  const [warm, cool] = WASH[bi] || WASH[0];
   g.fillStyle = B.grass; g.fillRect(0, 0, W, H);
-  // soft mottled patches instead of a chessboard
-  const n = Math.round((W / ts) * m.rows * 0.7);
-  for (let i = 0; i < n; i++) {
-    const x = rnd() * W, y = rnd() * H, r = ts * (0.7 + rnd() * 1.4), light = rnd() < 0.35;
-    const col = light ? shade(B.grass, 0.07) : B.grass2;
-    const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, rgba(col, light ? 0.55 : 0.85)); gr.addColorStop(1, rgba(col, 0));
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  // broad washes of colour first, then smaller patches: a painted field rather than a flat fill
+  for (let i = 0; i < Math.round(tiles * 0.14) + 4; i++) blotch(g, rnd() * W, rnd() * H, ts * (2 + rnd() * 2.6), i % 2 ? warm : cool, i % 2 ? 0.2 : 0.17);
+  for (let i = 0; i < Math.round(tiles * 0.8); i++) {
+    const light = rnd() < 0.38;
+    blotch(g, rnd() * W, rnd() * H, ts * (0.45 + rnd() * 1.1), light ? shade(B.grass, 0.1) : B.grass2, light ? 0.6 : 0.9);
   }
-  // grass tufts
-  g.strokeStyle = shade(B.grass, -0.2); g.lineWidth = Math.max(1, ts * 0.025); g.lineCap = 'round';
-  for (let i = 0; i < (W / ts) * m.rows * 3.2; i++) {
-    const x = rnd() * W, y = rnd() * H, k = ts * (0.05 + rnd() * 0.05);
-    g.beginPath(); g.moveTo(x - k, y); g.lineTo(x - k * 0.4, y - k * 1.5); g.moveTo(x, y); g.lineTo(x, y - k * 1.9); g.moveTo(x + k, y); g.lineTo(x + k * 0.4, y - k * 1.5); g.stroke();
+  // grain
+  const dot = Math.max(1, ts * 0.028);
+  for (const [col, n] of [[rgba(shade(B.grass, -0.3), 0.35), tiles * 9], [rgba(shade(B.grass, 0.3), 0.35), tiles * 7]]) {
+    g.fillStyle = col;
+    for (let i = 0; i < n; i++) g.fillRect(rnd() * W, rnd() * H, dot, dot);
   }
-  g.lineCap = 'butt';
+  const grassy = bi !== 1 && bi !== 3 && !NO_FLOWERS.has(m.decor);
+  if (grassy) {   // tufts: a dark foot, then blades that catch the light
+    g.lineCap = 'round';
+    const dark = shade(B.grass, -0.26), lit = shade(B.grass, bi === 2 ? 0.5 : 0.22);
+    g.lineWidth = Math.max(1, ts * 0.028);
+    for (let i = 0; i < tiles * 1.7; i++) {
+      const x = rnd() * W, y = rnd() * H, k = ts * (0.05 + rnd() * 0.06), lean = (rnd() - 0.5) * k;
+      g.strokeStyle = dark; g.beginPath(); g.moveTo(x - k * 0.6, y); g.quadraticCurveTo(x - k * 0.6, y - k, x - k + lean, y - k * 1.5); g.moveTo(x + k * 0.5, y); g.quadraticCurveTo(x + k * 0.5, y - k, x + k + lean, y - k * 1.3); g.stroke();
+      g.strokeStyle = lit; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x, y - k * 1.2, x + lean, y - k * 2); g.stroke();
+    }
+    g.lineCap = 'butt';
+  }
+  // small stones everywhere, each with its own little shadow
+  for (let i = 0; i < tiles * 0.35; i++) {
+    const x = rnd() * W, y = rnd() * H, r = ts * (0.028 + rnd() * 0.035);
+    g.fillStyle = 'rgba(16,24,20,0.28)'; g.beginPath(); g.ellipse(x + r * 0.5, y + r * 0.45, r * 1.15, r * 0.75, 0, 0, TAU); g.fill();
+    g.fillStyle = bi === 3 ? '#6a5a55' : bi === 2 ? '#c3d4e2' : bi === 1 ? '#c9a878' : '#a9ad96'; g.beginPath(); g.ellipse(x, y, r, r * 0.72, 0, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.4)'; g.beginPath(); g.ellipse(x - r * 0.25, y - r * 0.25, r * 0.45, r * 0.25, 0, 0, TAU); g.fill();
+  }
   if (m.decor) paintDecorGround(g, m, ts, B, bi, rnd, W, H);
-  // wildflowers on the meadow
+  if (bi === 1 && !m.decor) {   // wind ripples
+    g.lineWidth = Math.max(1, ts * 0.028);
+    for (let i = 0; i < tiles * 0.45; i++) {
+      const x = rnd() * W, y = rnd() * H, w = ts * (0.25 + rnd() * 0.45);
+      g.strokeStyle = 'rgba(150,104,44,0.2)'; g.beginPath(); g.moveTo(x - w, y); g.quadraticCurveTo(x, y - ts * 0.1, x + w, y); g.stroke();
+      g.strokeStyle = 'rgba(255,240,200,0.35)'; g.beginPath(); g.moveTo(x - w * 0.9, y + ts * 0.04); g.quadraticCurveTo(x, y - ts * 0.05, x + w * 0.9, y + ts * 0.04); g.stroke();
+    }
+  } else if (bi === 2) {   // drifts and glints
+    for (let i = 0; i < tiles * 0.2; i++) { const x = rnd() * W, y = rnd() * H, r = ts * (0.3 + rnd() * 0.5); softShadow(g, x + r * 0.2, y + r * 0.2, r, r * 0.45, 0.07); blotch(g, x, y, r * 0.8, '#ffffff', 0.55); }
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < tiles * 1.2; i++) g.fillRect(rnd() * W, rnd() * H, dot, dot);
+  } else if (bi === 3) {   // cracked crust with a glow in the seams
+    g.lineCap = 'round';
+    for (let i = 0; i < tiles * 0.16; i++) {
+      let x = rnd() * W, y = rnd() * H; const pts = [[x, y]];
+      for (let k = 0; k < 3; k++) { x += (rnd() - 0.5) * ts * 0.8; y += (rnd() - 0.5) * ts * 0.6; pts.push([x, y]); }
+      for (const [col, w] of [['rgba(24,12,10,0.55)', 0.07], ['rgba(255,110,40,0.6)', 0.022]]) { g.strokeStyle = col; g.lineWidth = ts * w; g.beginPath(); pts.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); }
+    }
+    g.lineCap = 'butt';
+  } else if (bi === 4) {   // fen mushrooms
+    for (let i = 0; i < tiles * 0.14; i++) {
+      const x = rnd() * W, y = rnd() * H, r = ts * (0.04 + rnd() * 0.03);
+      blotch(g, x, y, r * 4, '#8affd8', 0.14);
+      g.fillStyle = '#d8d2c0'; g.fillRect(x - r * 0.25, y - r * 0.2, r * 0.5, r * 1.1);
+      g.fillStyle = rnd() < 0.5 ? '#8a6ac0' : '#57a89a'; g.beginPath(); g.ellipse(x, y - r * 0.2, r, r * 0.7, 0, Math.PI, TAU); g.fill();
+    }
+  }
+  // wildflowers on the meadow, in little drifts
   if (bi === 0 && !NO_FLOWERS.has(m.decor)) {
-    const cols = ['#ffffff', '#ffe27a', '#ff9ab8', '#c9a6ff'];
-    for (let i = 0; i < (W / ts) * m.rows * 0.9; i++) {
-      const x = rnd() * W, y = rnd() * H, c = cols[Math.floor(rnd() * cols.length)];
-      g.fillStyle = c; g.beginPath(); g.arc(x, y, ts * 0.028, 0, TAU); g.fill();
-      g.fillStyle = '#e8a82a'; g.beginPath(); g.arc(x, y, ts * 0.011, 0, TAU); g.fill();
+    const cols = ['#fff7ee', '#ffd84e', '#ff8fb0', '#c4a2ff'];
+    for (let i = 0; i < tiles * 0.22; i++) {
+      const x = rnd() * W, y = rnd() * H, c = cols[Math.floor(rnd() * cols.length)], n = 2 + Math.floor(rnd() * 5);
+      for (let k = 0; k < n; k++) {
+        const fx = x + (rnd() - 0.5) * ts * 0.55, fy = y + (rnd() - 0.5) * ts * 0.35, r = ts * (0.022 + rnd() * 0.014);
+        g.fillStyle = 'rgba(20,50,20,0.35)'; g.beginPath(); g.arc(fx + r * 0.5, fy + r * 0.8, r, 0, TAU); g.fill();
+        g.fillStyle = c; for (let p = 0; p < 4; p++) { g.beginPath(); g.arc(fx + Math.cos(p * TAU / 4) * r * 0.75, fy + Math.sin(p * TAU / 4) * r * 0.6, r * 0.7, 0, TAU); g.fill(); }
+        g.fillStyle = '#d98a14'; g.beginPath(); g.arc(fx, fy, r * 0.5, 0, TAU); g.fill();
+      }
     }
   }
 }
@@ -50,44 +112,130 @@ function strokePaths(g, m, ts, w, style, dash = []) {
   eachPath(m, (p) => { g.beginPath(); p.forEach((pt, i) => (i ? g.lineTo(pt.x * ts, pt.y * ts) : g.moveTo(pt.x * ts, pt.y * ts))); g.stroke(); });
   g.setLineDash([]); g.lineCap = 'butt';
 }
+// a scratch canvas the size of the one being painted, sharing its scale
+function layerLike(g) {
+  const c = document.createElement('canvas'); c.width = g.canvas.width; c.height = g.canvas.height;
+  const L = c.getContext('2d'), k = g.getTransform().a; L.setTransform(k, 0, 0, k, 0, 0);
+  return { c, L, k };
+}
+// Walk a road in steps; fn(x, y, ux, uy) in pixels.
+function alongPaths(m, ts, step, fn) {
+  eachPath(m, (p) => {
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1], b = p[i], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+      for (let u = 0; u < len; u += step) fn((a.x + ux * u) * ts, (a.y + uy * u) * ts, ux, uy);
+    }
+  });
+}
 
 export function paintRoads(g, m, ts, B, bi, rnd) {
   if (m.hidden) return;   // open country: foes cross the grass on trails that are never drawn
-  const W = m.cols * ts, H = m.rows * ts;
   const curb = CURB[bi] || CURB[0];
-  // verge shadow, then curb stones laid end to end
-  strokePaths(g, m, ts, ts * 1.1, 'rgba(0,0,0,0.2)');
-  strokePaths(g, m, ts, ts * 1.0, shade(curb, -0.4));
-  strokePaths(g, m, ts, ts * 1.0, curb, [ts * 0.2, ts * 0.06]);
-  strokePaths(g, m, ts, ts * 1.0, shade(curb, 0.15), [ts * 0.06, ts * 0.2]);
+  // the road is sunk into the field: a feathered shadow, then a shoulder of bare earth
+  for (const [w, a] of [[1.34, 0.07], [1.24, 0.1], [1.14, 0.12]]) strokePaths(g, m, ts, ts * w, `rgba(20,26,14,${a})`);
+  strokePaths(g, m, ts, ts * 1.08, rgba(shade(B.path, -0.48), 0.75));
+  // kerb stones with a lit upper edge
+  strokePaths(g, m, ts, ts * 1.0, shade(curb, -0.5));
+  g.save(); g.translate(-ts * 0.012, -ts * 0.025); strokePaths(g, m, ts, ts * 0.97, shade(curb, 0.34), [ts * 0.2, ts * 0.05]); g.restore();
+  strokePaths(g, m, ts, ts * 0.95, curb, [ts * 0.2, ts * 0.05]);
+  strokePaths(g, m, ts, ts * 0.82, shade(curb, -0.55));
   // cobbled bed, built on its own layer so the stones stay inside the road
-  const layer = document.createElement('canvas');
-  layer.width = g.canvas.width; layer.height = g.canvas.height;
-  const L = layer.getContext('2d'), k = g.getTransform().a;
-  L.setTransform(k, 0, 0, k, 0, 0);
-  strokePaths(L, m, ts, ts * 0.8, shade(B.path, -0.18));
+  const { c: layer, L, k } = layerLike(g);
+  strokePaths(L, m, ts, ts * 0.77, shade(B.path, -0.34));
   L.globalCompositeOperation = 'source-atop';
-  const tones = [B.path, B.path2, shade(B.path, 0.07), shade(B.path, -0.07), shade(B.path2, 0.05)];
-  L.lineWidth = Math.max(1, ts * 0.02);
+  const tones = [B.path, B.path2, shade(B.path, 0.1), shade(B.path, -0.08), shade(B.path2, 0.07), shade(B.path2, -0.1)];
   eachPath(m, (p) => {
     for (let i = 1; i < p.length; i++) {
-      const a = p[i - 1], b = p[i], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+      const a = p[i - 1], b = p[i], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, nx = -uy, ny = ux, rot = Math.atan2(uy, ux);
       for (let row = -2; row <= 2; row++) {
         const off = (row + 5) % 2 ? 0.11 : 0;
         for (let u = -0.1 + off; u < len + 0.1; u += 0.22) {
-          const cx = (a.x + ux * u + nx * row * 0.17) * ts + (rnd() - 0.5) * ts * 0.03, cy = (a.y + uy * u + ny * row * 0.17) * ts + (rnd() - 0.5) * ts * 0.03;
-          const rw = ts * (0.085 + rnd() * 0.02), rh = ts * (0.07 + rnd() * 0.02);
-          L.fillStyle = tones[Math.floor(rnd() * tones.length)];
-          L.strokeStyle = 'rgba(60,42,24,0.38)';
-          L.beginPath(); L.ellipse(cx, cy, rw, rh, Math.atan2(uy, ux) + (rnd() - 0.5) * 0.4, 0, TAU); L.fill(); L.stroke();
+          const cx = (a.x + ux * u + nx * row * 0.165) * ts + (rnd() - 0.5) * ts * 0.035, cy = (a.y + uy * u + ny * row * 0.165) * ts + (rnd() - 0.5) * ts * 0.035;
+          const rw = ts * (0.09 + rnd() * 0.022), rh = ts * (0.066 + rnd() * 0.02), an = rot + (rnd() - 0.5) * 0.5, tone = tones[Math.floor(rnd() * tones.length)];
+          L.fillStyle = 'rgba(50,30,14,0.5)'; L.beginPath(); L.ellipse(cx + ts * 0.012, cy + ts * 0.022, rw, rh, an, 0, TAU); L.fill();
+          L.fillStyle = tone; L.beginPath(); L.ellipse(cx, cy, rw * 0.96, rh * 0.94, an, 0, TAU); L.fill();
+          L.fillStyle = 'rgba(255,246,220,0.3)'; L.beginPath(); L.ellipse(cx - ts * 0.022, cy - ts * 0.022, rw * 0.5, rh * 0.36, an, 0, TAU); L.fill();
         }
       }
     }
   });
+  // worn pale down the middle where ten thousand boots have gone
+  for (const [w, a] of [[0.5, 0.08], [0.34, 0.09], [0.18, 0.08]]) strokePaths(L, m, ts, ts * w, rgba(shade(B.path, 0.5), a));
+  // the far kerb throws a shadow onto the bed: the road shape minus itself nudged down and right
+  const sh = layerLike(g);
+  strokePaths(sh.L, m, ts, ts * 0.78, 'rgba(24,14,6,0.45)');
+  sh.L.globalCompositeOperation = 'destination-out';
+  sh.L.translate(ts * 0.055, ts * 0.085); strokePaths(sh.L, m, ts, ts * 0.78, '#000');
+  L.drawImage(sh.c, 0, 0, sh.c.width / k, sh.c.height / k);
   L.globalCompositeOperation = 'source-over';
   g.drawImage(layer, 0, 0, layer.width / k, layer.height / k);
-  // a touch of wear down the middle: two faint wheel ruts
-  strokePaths(g, m, ts, ts * 0.06, 'rgba(60,42,24,0.12)', [ts * 0.5, ts * 0.35]);
+  // grass (or sand, snow, ash) creeping over the kerb
+  g.lineCap = 'round'; g.lineWidth = Math.max(1, ts * 0.03);
+  const blade = [shade(B.grass, -0.18), B.grass, shade(B.grass, 0.18)];
+  alongPaths(m, ts, 0.17, (x, y, ux, uy) => {
+    for (const s of [-1, 1]) {
+      if (rnd() > 0.45) continue;
+      const d = ts * (0.51 + rnd() * 0.07), bx = x - uy * s * d + (rnd() - 0.5) * ts * 0.1, by = y + ux * s * d + (rnd() - 0.5) * ts * 0.1, h = ts * (0.05 + rnd() * 0.07);
+      // the path's own inner corners are road, not verge: leave them clean
+      if (m.tileAt(Math.floor(bx / ts), Math.floor(by / ts)) === T.PATH) continue;
+      g.strokeStyle = blade[Math.floor(rnd() * 3)];
+      g.beginPath(); g.moveTo(bx - h * 0.7, by - h); g.lineTo(bx, by); g.lineTo(bx + h * 0.1, by - h * 1.4); g.moveTo(bx, by); g.lineTo(bx + h * 0.8, by - h * 0.9); g.stroke();
+    }
+  });
+  g.lineCap = 'butt';
+}
+
+// ---------- ponds ----------
+// Neighbouring water tiles are painted as one pool: a bank of wet earth, a shallow rim, deep water and a line of foam on the
+// edges that meet land. (A coast is paintSea's job, and the December fields have their own water.)
+const POND = [['#8a7a4a', '#63c0cf', '#2f7fae'], ['#c29a5c', '#5fd0c4', '#1f8c9a'], ['#dbe8f0', '#cdeefa', '#8fc4e4'], ['#2a1a18', '#ff9a2a', '#d8481a'], ['#3a3450', '#4a8a8a', '#232c56']];
+export function paintPonds(g, m, ts, B, bi, rnd) {
+  const wet = (x, y) => x >= 0 && y >= 0 && x < m.cols && y < m.rows && m.tileAt(x, y) === T.WATER && !m.isSea?.(x, y);
+  const tiles = [];
+  for (let y = 0; y < m.rows; y++) for (let x = 0; x < m.cols; x++) if (wet(x, y)) tiles.push([x, y]);
+  if (!tiles.length) return;
+  const [bank, shallow, deep] = POND[bi] || POND[0];
+  const pool = (inset, fill) => {
+    g.fillStyle = fill; g.beginPath();
+    const i = inset * ts, s = ts - i * 2, r = Math.max(2, ts * 0.34 - i * 0.5);
+    for (const [x, y] of tiles) {
+      const X = x * ts + i, Y = y * ts + i;
+      g.moveTo(X + r, Y); g.arcTo(X + s, Y, X + s, Y + s, r); g.arcTo(X + s, Y + s, X, Y + s, r); g.arcTo(X, Y + s, X, Y, r); g.arcTo(X, Y, X + s, Y, r); g.closePath();
+      if (wet(x + 1, y)) g.rect(X + s / 2, Y, ts, s);
+      if (wet(x, y + 1)) g.rect(X, Y + s / 2, s, ts);
+      if (wet(x + 1, y) && wet(x, y + 1) && wet(x + 1, y + 1)) g.rect(X + s / 2, Y + s / 2, ts, ts);
+    }
+    g.fill();
+  };
+  pool(-0.07, 'rgba(14,30,18,0.2)');
+  pool(-0.02, bank);
+  pool(0.06, shade(shallow, -0.25));
+  pool(0.09, shallow);
+  for (const [x, y] of tiles) blotch(g, (x + 0.55) * ts, (y + 0.58) * ts, ts * 0.62, deep, 0.95);
+  g.lineCap = 'round';
+  for (const [x, y] of tiles) {
+    // foam, or the hot rim of lava, along the shore
+    g.strokeStyle = bi === 3 ? 'rgba(255,226,130,0.85)' : 'rgba(255,255,255,0.75)'; g.lineWidth = ts * 0.04;
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      if (wet(x + dx, y + dy)) continue;
+      const mx = (x + 0.5 + dx * 0.34) * ts, my = (y + 0.5 + dy * 0.34) * ts, px = Math.abs(dy) * ts * 0.2, py = Math.abs(dx) * ts * 0.2;
+      g.beginPath(); g.moveTo(mx - px, my - py); g.quadraticCurveTo(mx + dx * ts * 0.07, my + dy * ts * 0.07, mx + px, my + py); g.stroke();
+    }
+    if (bi !== 3 && rnd() < 0.3) {   // a lily pad, or a floe on the ice
+      const lx = (x + 0.3 + rnd() * 0.4) * ts, ly = (y + 0.3 + rnd() * 0.4) * ts, r = ts * (0.08 + rnd() * 0.05);
+      g.fillStyle = bi === 2 ? '#ffffff' : '#4f9a48'; g.beginPath(); g.moveTo(lx, ly); g.arc(lx, ly, r, 0.5, TAU); g.fill();
+      if (bi === 0 && rnd() < 0.5) { g.fillStyle = '#ffc4d8'; g.beginPath(); g.arc(lx, ly, r * 0.35, 0, TAU); g.fill(); }
+    }
+    if (rnd() < 0.55 && bi !== 3) {   // reeds on a bank
+      const side = [[-1, 0], [1, 0], [0, -1], [0, 1]].find(([dx, dy]) => !wet(x + dx, y + dy));
+      if (side) {
+        const rx = (x + 0.5 + side[0] * 0.44) * ts, ry = (y + 0.5 + side[1] * 0.44) * ts;
+        g.strokeStyle = bi === 2 ? '#9a9a7a' : '#4f7a2e'; g.lineWidth = ts * 0.03;
+        for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(rx + i * ts * 0.035, ry + ts * 0.05); g.quadraticCurveTo(rx + i * ts * 0.04, ry - ts * 0.1, rx + i * ts * 0.07, ry - ts * (0.18 + rnd() * 0.08)); g.stroke(); }
+      }
+    }
+  }
+  g.lineCap = 'butt';
 }
 
 // ---------- the enemy's war camp, behind every spawn ----------
@@ -220,35 +368,57 @@ export function paintProps(g, m, ts, B, bi, rnd) {
 }
 
 // ---------- trees ----------
+// A clump of leaves: a dark under-shape for the outline, lit lobes on top, then dabs where the sun catches.
+function crown(g, cx, cy, ts, k, lobes, col, outline) {
+  g.fillStyle = outline; g.beginPath();
+  for (const [dx, dy, r] of lobes) { const x = cx + dx * ts * k, y = cy + dy * ts * k, rr = r * ts * k + ts * 0.028; g.moveTo(x + rr, y); g.arc(x, y, rr, 0, TAU); }
+  g.fill();
+  for (const [dx, dy, r] of lobes) {
+    const x = cx + dx * ts * k, y = cy + dy * ts * k, rr = r * ts * k;
+    const gr = g.createRadialGradient(x - rr * 0.45, y - rr * 0.5, rr * 0.1, x, y, rr * 1.15);
+    gr.addColorStop(0, shade(col, 0.34)); gr.addColorStop(0.55, col); gr.addColorStop(1, shade(col, -0.24));
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, rr, 0, TAU); g.fill();
+  }
+  g.fillStyle = rgba(shade(col, 0.55), 0.75);
+  for (const [dx, dy, r] of lobes) for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(cx + (dx - r * 0.5 + i * r * 0.3) * ts * k, cy + (dy - r * 0.45 + (i % 2) * r * 0.25) * ts * k, ts * 0.03 * k, ts * 0.018 * k, -0.6, 0, TAU); g.fill(); }
+}
 export function drawTreeV2(g, cx, cy, ts, bi, r) {
-  const k = 0.85 + r * 0.3;
-  g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(cx + ts * 0.05, cy + ts * 0.3, ts * 0.34 * k, ts * 0.12, 0, 0, TAU); g.fill();
-  g.strokeStyle = INK; g.lineWidth = ts * 0.04; g.lineJoin = 'round';
-  if (bi === 1) {            // cactus
-    g.fillStyle = '#5f9a3a'; roundRect(g, cx - ts * 0.1, cy - ts * 0.35, ts * 0.2, ts * 0.6, ts * 0.1); g.fill(); g.stroke();
-    roundRect(g, cx + ts * 0.08, cy - ts * 0.15, ts * 0.16, ts * 0.08, ts * 0.04); g.fill(); g.stroke();
+  const k = 0.95 + r * 0.32;
+  softShadow(g, cx + ts * 0.16, cy + ts * 0.28, ts * 0.46 * k, ts * 0.19 * k, 0.42);
+  g.lineJoin = 'round';
+  if (bi === 1) {            // saguaro
+    const col = '#5f9a3a', arm = (x, y, w, h) => {
+      g.fillStyle = shade(col, -0.45); roundRect(g, x - ts * 0.025, y - ts * 0.025, w + ts * 0.05, h + ts * 0.05, Math.min(w, h) / 2 + ts * 0.02); g.fill();
+      const gr = g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, shade(col, 0.28)); gr.addColorStop(0.5, col); gr.addColorStop(1, shade(col, -0.25));
+      g.fillStyle = gr; roundRect(g, x, y, w, h, Math.min(w, h) / 2); g.fill();
+    };
+    arm(cx - ts * 0.25, cy - ts * 0.02, ts * 0.18, ts * 0.09); arm(cx - ts * 0.25, cy - ts * 0.2, ts * 0.09, ts * 0.22);
+    arm(cx + ts * 0.07, cy - ts * 0.14, ts * 0.19, ts * 0.09); arm(cx + ts * 0.18, cy - ts * 0.34, ts * 0.09, ts * 0.25);
+    arm(cx - ts * 0.1, cy - ts * 0.42, ts * 0.2, ts * 0.7);
+    if (r > 0.6) { g.fillStyle = '#ff8fa8'; g.beginPath(); g.arc(cx, cy - ts * 0.43, ts * 0.045, 0, TAU); g.fill(); }
     return;
   }
   const pine = bi === 2 || bi === 4 || (bi === 0 && r > 0.55);
-  g.fillStyle = '#6b4526'; g.fillRect(cx - ts * 0.05, cy + ts * 0.02, ts * 0.1, ts * 0.28); g.strokeRect(cx - ts * 0.05, cy + ts * 0.02, ts * 0.1, ts * 0.28);
+  g.fillStyle = '#4a2e1a'; g.fillRect(cx - ts * 0.065, cy + ts * 0.02, ts * 0.13, ts * 0.29);
+  g.fillStyle = '#8a5c34'; g.fillRect(cx - ts * 0.045, cy + ts * 0.02, ts * 0.045, ts * 0.27);
   if (pine) {
-    const col = bi === 2 ? '#3f7a5a' : bi === 4 ? '#4a3d6b' : '#2f6b3a', hi = bi === 2 ? '#5f9a7a' : bi === 4 ? '#6a5a8f' : '#438a4c';
-    for (let i = 0; i < 3; i++) {
-      const w = ts * (0.36 - i * 0.08) * k, yy = cy - ts * (0.0 + i * 0.17) * k;
-      g.fillStyle = col; g.beginPath(); g.moveTo(cx - w, yy + ts * 0.1); g.lineTo(cx, yy - ts * 0.24); g.lineTo(cx + w, yy + ts * 0.1); g.closePath(); g.fill(); g.stroke();
-      g.fillStyle = hi; g.beginPath(); g.moveTo(cx - w * 0.7, yy + ts * 0.06); g.lineTo(cx - ts * 0.01, yy - ts * 0.2); g.lineTo(cx - w * 0.2, yy + ts * 0.06); g.closePath(); g.fill();
+    const col = bi === 2 ? '#3f7a62' : bi === 4 ? '#51427a' : '#2f7044';
+    for (let i = 0; i < 4; i++) {
+      const w = ts * (0.4 - i * 0.075) * k, yy = cy + ts * 0.06 - ts * i * 0.155 * k;
+      const tier = (grow) => { g.beginPath(); g.moveTo(cx - w - grow, yy + ts * 0.05 + grow); g.quadraticCurveTo(cx - w * 0.25, yy - ts * 0.08, cx, yy - ts * 0.27 * k - grow); g.quadraticCurveTo(cx + w * 0.25, yy - ts * 0.08, cx + w + grow, yy + ts * 0.05 + grow); g.quadraticCurveTo(cx, yy + ts * 0.14 + grow, cx - w - grow, yy + ts * 0.05 + grow); g.closePath(); g.fill(); };
+      g.fillStyle = shade(col, -0.5); tier(ts * 0.028);
+      const gr = g.createLinearGradient(cx - w, yy - ts * 0.2, cx + w, yy + ts * 0.1);
+      gr.addColorStop(0, shade(col, 0.3)); gr.addColorStop(0.5, col); gr.addColorStop(1, shade(col, -0.28));
+      g.fillStyle = gr; tier(0);
+      if (bi === 2) {   // snow resting on each bough
+        g.fillStyle = '#f4faff'; g.beginPath(); g.moveTo(cx - w * 0.72, yy + ts * 0.01); g.quadraticCurveTo(cx - w * 0.2, yy - ts * 0.08, cx, yy - ts * 0.26 * k); g.quadraticCurveTo(cx + w * 0.15, yy - ts * 0.1, cx + w * 0.4, yy - ts * 0.04); g.quadraticCurveTo(cx, yy - ts * 0.05, cx - w * 0.72, yy + ts * 0.01); g.closePath(); g.fill();
+      }
     }
-    if (bi === 2) { g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(cx - ts * 0.12, cy - ts * 0.32); g.lineTo(cx, cy - ts * 0.5); g.lineTo(cx + ts * 0.12, cy - ts * 0.32); g.fill(); }
     return;
   }
-  const leaf = ['#4f8f3a', '#4f8f3a', '#e8f3f8', '#5a4a48', '#4a3d6b'][bi] || '#4f8f3a';
-  const leaf2 = ['#68a84a', '#68a84a', '#ffffff', '#7a6a62', '#6a5a8f'][bi] || '#68a84a';
-  // broad oak crown from three overlapping lobes
-  g.fillStyle = leaf;
-  for (const [dx, dy, rr] of [[-0.16, -0.06, 0.2], [0.16, -0.06, 0.2], [0, -0.2, 0.24]]) { g.beginPath(); g.arc(cx + dx * ts * k, cy + dy * ts * k, rr * ts * k, 0, TAU); g.fill(); g.stroke(); }
-  g.beginPath(); g.arc(cx - ts * 0.16 * k, cy - ts * 0.06 * k, 0.17 * ts * k, 0, TAU); g.arc(cx + ts * 0.16 * k, cy - ts * 0.06 * k, 0.17 * ts * k, 0, TAU); g.arc(cx, cy - ts * 0.2 * k, 0.21 * ts * k, 0, TAU); g.fill();
-  g.fillStyle = leaf2; g.beginPath(); g.arc(cx - ts * 0.08, cy - ts * 0.26 * k, ts * 0.12 * k, 0, TAU); g.fill();
-  g.beginPath(); g.arc(cx - ts * 0.2 * k, cy - ts * 0.1 * k, ts * 0.07 * k, 0, TAU); g.fill();
+  const leaf = ['#55973c', '#55973c', '#dcecf4', '#66504a', '#4a3d6b'][bi] || '#55973c';
+  crown(g, cx, cy - ts * 0.02, ts, k, [[-0.18, -0.04, 0.2], [0.19, -0.05, 0.19], [0.02, -0.26, 0.23], [0.01, -0.06, 0.2]], leaf, shade(leaf, -0.52));
+  if (bi === 0 && r < 0.14) { g.fillStyle = '#e8453c'; for (const [dx, dy] of [[-0.16, -0.1], [0.12, -0.22], [0.2, -0.02]]) { g.beginPath(); g.arc(cx + dx * ts * k, cy + dy * ts * k, ts * 0.033, 0, TAU); g.fill(); } }
 }
 
 // ---------- the coast (Sea Siege) ----------

@@ -450,3 +450,9 @@ Progress on the improvement list. `[x]` shipped, `[=]` already in the game (chec
 - [x] V169-07 The How-to-play step chips wrapped onto a second row on phones. — one row for any number of steps
 - [x] V169-08 Light and depth on the 2D field at high quality: low sun and a soft vignette, painted once per size. — `drawLight` in `src/game/render.js`
 - [x] V169-09 Phones: menu toasts sit at the top, so they no longer cover Play and Play again. — `css/polish.css`
+
+## V171 · Visual overhaul (v1.71.0)
+
+- [x] V171-01 War-table interface: oak, iron, brass, royal enamel and parchment from one token set; self-hosted fonts. — `css/theme.css`, `vendor/fonts/`
+- [x] V171-02 Classic view repaint: ground, roads, water, trees, rocks, plots, soft shadows, quieter upgrade badge. — `src/game/scenery.js`, `src/game/render.js`
+- [x] V171-03 3D world: landscape, sky, light, water, models and effects. — `src/game/land3d.js`, `sky3d.js`, `water3d.js`, `flora3d.js`, `ground3d.js`, `look3d.js`, `bake3d.js`

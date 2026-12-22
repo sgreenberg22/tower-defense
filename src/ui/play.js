@@ -406,7 +406,7 @@ export class PlaySession {
     hud.replaceChildren(
       h('button', { class: 'btn small ghost', 'aria-label': 'Pause menu', title: `Pause (${this.k('pause')})`, onclick: () => this.pause() }, '❚❚', kbd(this.k('pause'))),
       h('button', { class: 'btn small ghost view-btn', 'aria-label': 'Change view: classic, or 3D at three camera angles', title: 'View (V)', onclick: () => this.cycleView() }, '🌄 3D'),
-      e.heroBtn = h('button', { class: 'btn small ghost hero-view-btn', 'aria-label': this.game.cmdr ? 'Wall: your place on the castle wall, in first person' : 'Hero: first-person view from the castle wall', title: this.game.cmdr ? 'Your place on the wall, in first person (Y)' : 'First-person Hero view (Y)', onclick: () => this.toggleHero() }, this.game.cmdr ? '🎖 Wall' : '🏹 Hero'),
+      e.heroBtn = h('button', { class: 'btn small ghost hero-view-btn', 'aria-label': this.game.cmdr ? 'Wall: your place on the castle wall, in first person' : 'Hero: first-person view from the castle wall', title: this.game.cmdr ? 'Your place on the wall, in first person (Y)' : 'First-person Hero view (Y)', onclick: () => this.toggleHero() }, this.game.cmdr ? '🎖' : '🏹', h('span', { class: 'vw' }, this.game.cmdr ? ' Wall' : ' Hero')),
       h('button', { class: 'btn small ghost rot-btn', 'aria-label': 'Rotate the 3D view left', title: 'Rotate view (← →, middle-drag, or two fingers; ↑ resets)', onclick: () => this.renderer.setYaw?.((this.renderer.yaw || 0) - 0.3, this.game) }, '⟲'),
       h('button', { class: 'btn small ghost rot-btn', 'aria-label': 'Rotate the 3D view right', title: 'Rotate view (← →, middle-drag, or two fingers; ↑ resets)', onclick: () => this.renderer.setYaw?.((this.renderer.yaw || 0) + 0.3, this.game) }, '⟳'),
       e.waveBox = h('div', { class: 'hud-wave', role: 'group', 'aria-label': t('sr.wave', { wave: '', where: '' }) }, e.wave, e.biome),
@@ -649,6 +649,7 @@ export class PlaySession {
       b.classList.toggle('locked', !unlocked);
       b.classList.toggle('poor', unlocked && (g.drafting ? !(g.draft.hand[id] > 0) : g.puzzle ? g.points < g.siegeCost(id) : g.gold < cost));
       b.classList.toggle('sel', this.placing === id);
+      b.classList.toggle('priced', unlocked && known && !g.drafting && !g.puzzle && !g.freeSetup() && !g.special);   // a coin beside the price
       const c = b.querySelector('.c');
       const cap = g.towerCap(id), full = unlocked && g.towerCapReached(id);
       b.classList.toggle('capped', full);

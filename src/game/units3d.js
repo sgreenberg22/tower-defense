@@ -79,7 +79,7 @@ export function makeUnits(k) {
     if (o.hunch) torso.rotation.z = o.hunch;
     // neck and head: a face with a nose and a jaw, eyes, ears or tusks, hair or a helmet
     torso.add(k.cyl(0.075, 0.09, 0.14, skin, 6, 0.01, hy + 0.6));
-    const head = grp(0.02, hy + 0.88, 0); u.head = head; torso.add(head);
+    const head = grp(0.02, hy + 0.9, 0); head.scale.setScalar(1.18); u.head = head; torso.add(head);   // a storybook head: faces read at phone size
     const hs = o.headScale || 1, face = o.faceCol || skin;
     const skull = k.sph(0.2 * hs, face, 0, 0, 0); skull.scale.set(1, 1.06, 0.94); head.add(skull);
     head.add(k.box(0.13, 0.09, 0.2 * hs, face, 0.07, -0.16, 0));                         // jaw

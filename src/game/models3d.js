@@ -3,6 +3,7 @@
 // Every builder returns { g, turret?, parts, tick(t, time) } and never touches the game: render3d.js feeds it state each frame.
 import { TOWERS } from '../data/balance.js';
 import { castleStage, stageFor, CASTLE_STAGES } from './damage-stages.js';
+import { bake, partsOf } from './bake3d.js';
 
 const WOOD = '#8a5a32', DARK = '#2d2f36', STEEL = '#aab2c0', GOLD = '#f2b33d';
 
@@ -105,7 +106,7 @@ export function makeKit(THREE) {
     const geo = G('mg' + key, () => {
       const pos = [], nor = [], uv = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
       for (const pt of parts) {
-        const g = pt.geo.clone().toNonIndexed();
+        const g = pt.geo.index ? pt.geo.toNonIndexed() : pt.geo.clone();
         e.set(pt.rx || 0, pt.ry || 0, pt.rz || 0); q.setFromEuler(e);
         m4.compose(new THREE.Vector3(pt.x || 0, pt.y || 0, pt.z || 0), q, new THREE.Vector3(1, 1, 1));
         g.applyMatrix4(m4);
@@ -151,7 +152,23 @@ const lerpN = (a, b, k) => a + (b - a) * k;
 
 // ---------- towers ----------
 // A two-step stone plinth every tower stands on (st = the tower skin's [light, dark] stone).
-const plinth = (k, st, r = 0.42, seg = 8) => { const a = k.cyl(r, r + 0.03, 0.08, st[1], seg), b = k.cyl(r - 0.05, r - 0.02, 0.07, st[0], seg, 0, 0.08); a.material = k.M(st[1], { tex: 'plain' }); b.material = k.M(st[0], { tex: 'plain' }); return [a, b]; };
+const plinth = (k, st, r = 0.42, seg = 8) => {
+  const T = k.THREE;
+  // a bevelled drum: footing, a shadow groove, then the dressed course with a chamfered lip
+  const drum = k.mesh(k.G(`plinth${r},${seg}`, () => {
+    const g = new T.LatheGeometry([[0, 0], [r + 0.05, 0], [r + 0.04, 0.045], [r + 0.005, 0.072], [r - 0.045, 0.078], [r - 0.04, 0.09], [r - 0.012, 0.102], [r - 0.012, 0.135], [r - 0.04, 0.155], [0, 0.155]].map(([x, y]) => new T.Vector2(x, y)), seg * 2).toNonIndexed();
+    g.computeVertexNormals(); return g;
+  }), k.M(st[0], { tex: 'plain' }));
+  // corner stones standing proud of the drum, and iron-shod studs between them
+  const quoins = k.merged(`quoin${r},${seg}`, Array.from({ length: seg }, (_, i) => { const a = (i / seg) * Math.PI * 2 + Math.PI / seg; return { geo: k.BOXG(0.09, 0.1, 0.09), x: Math.cos(a) * (r + 0.012), y: 0.075, z: Math.sin(a) * (r + 0.012), ry: -a }; }), st[1], { tex: 'plain' });
+  return [drum, quoins];
+};
+// A conical roof with its eave ring, a gilded band and a finial: every pointed tower wears one.
+const roof = (k, r, h, col, y, x = 0, z = 0, seg = 12) => {
+  const c = k.cone(r, h, col, seg, x, y, z); c.material = k.M(col, { tex: 'roof' });
+  return [c, k.cyl(r * 1.04, r * 1.08, 0.035, '#3a2a22', seg, x, y - 0.012, z), k.cyl(r * 0.34, r * 0.42, 0.04, GOLD, seg, x, y + h * 0.6, z),
+    k.sph(0.035, GOLD, x, y + h + 0.02, z), k.cone(0.018, 0.12, GOLD, 5, x, y + h + 0.03, z)];
+};
 const SLATE = '#3b3f4a', IRON = '#4a4d55', ROPE = '#c9b38a', COPPER = '#c27a3a';
 
 const B = {
@@ -161,7 +178,9 @@ const B = {
     // a wooden gallery with battlements, and a pointed roof on four posts
     g.add(k.cyl(0.36, 0.3, 0.1, WOOD, 9, 0, 0.8), k.merlons(0.33, 0.9, 8, st[1], 0.08, 0.09, 0.06));
     g.add(k.merged('archposts', [0, 1, 2, 3].map((i) => { const a = i * Math.PI / 2 + Math.PI / 4; return { geo: k.BOXG(0.04, 0.3, 0.04), x: Math.cos(a) * 0.27, y: 1.05, z: Math.sin(a) * 0.27 }; }), '#5a3d22'));
-    g.add(k.cone(0.42, 0.42, col, 9, 0, 1.2), k.cone(0.03, 0.14, GOLD, 5, 0, 1.6)); g.children[g.children.length - 2].material = k.M(col, { tex: 'roof' });
+    g.add(...roof(k, 0.43, 0.46, col, 1.2));
+    g.add(k.merged('archbrace', [0, 1, 2, 3, 4, 5].map((i) => { const a = i * Math.PI / 3; return { geo: k.BOXG(0.05, 0.2, 0.05), x: Math.cos(a) * 0.3, y: 0.73, z: Math.sin(a) * 0.3, rz: Math.cos(a) * 0.6, rx: -Math.sin(a) * 0.6 }; }), '#5a3d22'));
+    g.add(k.box(0.13, 0.2, 0.05, '#3a2418', 0, 0.15, 0.29), k.box(0.17, 0.035, 0.07, st[1], 0, 0.35, 0.29), k.box(0.09, 0.13, 0.02, '#ffcf6a', -0.02, 0.55, 0.285));
     // the archer: body, head and bow, turning to aim
     turret.add(k.cyl(0.06, 0.08, 0.16, '#4a5a3a', 6, 0.05, 0.9), k.sph(0.05, '#e3b48a', 0.05, 1.11, 0));
     p.bow = k.tor(0.12, 0.018, '#3a2a1a', 0.17, 1.0, 0); p.bow.rotation.set(0, 0, 0); p.bow.scale.set(0.55, 1, 1);
@@ -178,7 +197,8 @@ const B = {
     p.muzzle = k.cyl(0.115, 0.1, 0.07, DARK, 10); p.muzzle.rotation.z = -Math.PI / 2 + 0.12; p.muzzle.position.set(0.47, 0.56, 0);
     const hoops = k.merged('canhoops', [-0.1, 0.06, 0.2].map((x) => ({ geo: k.G('hp', () => new k.THREE.CylinderGeometry(0.115, 0.115, 0.03, 10)), x, rz: Math.PI / 2 })), IRON);
     hoops.position.set(0.17, 0.52, 0); hoops.rotation.z = 0.12; p.hoops = hoops;
-    turret.add(p.barrel, p.muzzle, hoops, k.sph(0.13, '#555a66', -0.12, 0.5, 0)); g.add(turret);
+    turret.add(p.barrel, p.muzzle, hoops, k.sph(0.13, '#555a66', -0.12, 0.5, 0), k.sph(0.04, GOLD, -0.25, 0.49, 0)); g.add(turret);
+    g.add(k.merged('canstud', Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + 0.3; return { geo: k.BOXG(0.035, 0.035, 0.035), x: Math.cos(a) * 0.4, y: 0.25, z: Math.sin(a) * 0.4, ry: -a }; }), GOLD), k.box(0.12, 0.11, 0.12, '#6a5030', -0.2, 0.34, -0.2));
     // a stack of shot by the wall
     g.add(k.merged('shot', [[-0.22, 0.27, 0.2], [-0.15, 0.27, 0.24], [-0.19, 0.33, 0.22]].map(([x, y, z]) => ({ geo: k.G('sp0.05', () => new k.THREE.SphereGeometry(0.05, 8, 6)), x, y, z })), DARK));
     return { g, turret, p, top: 0.9 };
@@ -187,7 +207,11 @@ const B = {
     const g = new k.THREE.Group(), p = {};
     g.add(...plinth(k, st, 0.38, 8), k.cyl(0.15, 0.27, 0.95, '#7d6aa8', 8, 0, 0.15), k.band(0.215, 0.45, '#5d4c88'), k.band(0.175, 0.8, '#5d4c88'));
     g.add(k.slits(0.2, 0.55, 3, '#ffe6a0', 0.04, 0.1, 0.3, k.glow('#c8a0ff')));   // lit windows
-    g.add(k.cyl(0.24, 0.15, 0.1, st[0], 8, 0, 1.1), k.cone(0.2, 0.32, '#4a3a78', 8, 0, 1.2));
+    g.add(k.cyl(0.24, 0.15, 0.1, st[0], 8, 0, 1.1), ...roof(k, 0.2, 0.34, '#4a3a78', 1.2, 0, 0, 8));
+    // flying buttresses with little pinnacles, and a gilded door
+    g.add(k.merged('mbutt', [0, 1, 2, 3].map((i) => { const a = i * Math.PI / 2 + Math.PI / 4; return { geo: k.BOXG(0.07, 0.5, 0.07), x: Math.cos(a) * 0.25, y: 0.38, z: Math.sin(a) * 0.25, rz: Math.cos(a) * 0.22, rx: -Math.sin(a) * 0.22 }; }), '#6a5698'));
+    g.add(k.merged('mpin', [0, 1, 2, 3].map((i) => { const a = i * Math.PI / 2 + Math.PI / 4; return { geo: k.G('mpinc', () => new k.THREE.ConeGeometry(0.045, 0.16, 4)), x: Math.cos(a) * 0.2, y: 0.7, z: Math.sin(a) * 0.2 }; }), GOLD));
+    g.add(k.box(0.12, 0.2, 0.04, '#3a2a58', 0, 0.15, 0.255), k.box(0.15, 0.025, 0.05, GOLD, 0, 0.35, 0.25));
     p.ring = k.tor(0.3, 0.02, GOLD, 0, 1.0, 0, k.glow('#a07a10')); g.add(p.ring);
     p.ring2 = k.tor(0.22, 0.015, col, 0, 1.0, 0, k.glow(col)); g.add(p.ring2);
     p.crystal = k.oct(0.15, col, 0, 1.72, 0, k.glow(col)); g.add(p.crystal);
@@ -220,6 +244,8 @@ const B = {
     // a pitched roof: two slabs meeting at a ridge
     for (const sz of [-1, 1]) { const r = k.box(0.78, 0.04, 0.36, col, 0, 0.53, sz * 0.15); r.rotation.x = sz * 0.55; r.material = k.M(col, { tex: 'roof' }); g.add(r); }
     g.add(k.box(0.16, 0.22, 0.03, '#3a2a22', 0, 0.08, 0.29));
+    g.add(k.merged('bbeams', [-0.34, -0.11, 0.11, 0.34].map((x) => ({ geo: k.BOXG(0.04, 0.34, 0.03), x, y: 0.25, z: 0.29 })), '#5a3d22'), k.box(0.8, 0.04, 0.04, GOLD, 0, 0.66, 0), k.box(0.1, 0.3, 0.1, st[1], -0.24, 0.48, -0.14));
+    for (const x of [-0.16, 0.16]) g.add(k.sph(0.035, '#ffcf6a', x, 0.3, 0.3, k.glow('#ff9a3c')));
     // shields hung on the wall and a weapon rack
     g.add(k.merged('shields', [-0.24, 0.24].map((x) => ({ geo: k.G('shld', () => new k.THREE.CylinderGeometry(0.07, 0.07, 0.02, 8)), x, y: 0.28, z: 0.29, rx: Math.PI / 2 })), col));
     g.add(k.merged('spears', [-0.1, -0.05, 0].map((z) => ({ geo: k.BOXG(0.015, 0.36, 0.015), x: -0.38, y: 0.26, z, rz: 0.15 })), '#8a8f99'));
@@ -289,6 +315,7 @@ const B = {
     g.add(k.box(0.78, 0.08, 0.78, st[1]), k.box(0.6, 0.08, 0.6, st[0], 0, 0.08), k.box(0.44, 0.06, 0.44, '#e8d49a', 0, 0.16));
     g.add(k.cyl(0.12, 0.25, 1.15, '#e0c06a', 4, 0, 0.22).rotateY(Math.PI / 4), k.cone(0.13, 0.2, GOLD, 4, 0, 1.37).rotateY(Math.PI / 4));
     g.add(k.merged('glyph', [0.45, 0.7, 0.95].map((y, i) => ({ geo: k.BOXG(0.32 - i * 0.06, 0.03, 0.32 - i * 0.06), y })), '#b08a2a'));
+    g.add(k.merged('obq', [0, 1, 2, 3].map((i) => { const a = i * Math.PI / 2 + Math.PI / 4; return { geo: k.G('obqc', () => new k.THREE.ConeGeometry(0.07, 0.36, 4)), x: Math.cos(a) * 0.34, y: 0.34, z: Math.sin(a) * 0.34 }; }), GOLD));
     p.sun = k.sph(0.15, '#fff2b0', 0, 1.85, 0, k.glow('#ffd45a')); g.add(p.sun);
     p.halo = k.tor(0.24, 0.015, '#ffe08a', 0, 1.85, 0, k.glow('#ffd45a')); p.halo.rotation.x = 0; g.add(p.halo);
     return { g, p, top: 2.05 };
@@ -309,7 +336,7 @@ const B = {
     g.add(k.merged('scol', Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3 + Math.PI / 6; return { geo: k.G('sc', () => new k.THREE.CylinderGeometry(0.035, 0.045, 0.46, 8)), x: Math.cos(a) * 0.28, y: 0.38, z: Math.sin(a) * 0.28 }; }), '#f1ead2'));
     g.add(k.cyl(0.34, 0.34, 0.06, '#e8e0c4', 10, 0, 0.61));
     const dome = k.sph(0.3, col, 0, 0.67, 0); dome.scale.set(1, 0.7, 1); g.add(dome);
-    g.add(k.cone(0.04, 0.2, GOLD, 6, 0, 0.86));
+    g.add(k.cone(0.04, 0.2, GOLD, 6, 0, 0.86), k.band(0.305, 0.66, GOLD, 0.03, 16), k.merged('sdfin', Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3 + Math.PI / 6; return { geo: k.G('sdf', () => new k.THREE.SphereGeometry(0.035, 6, 4)), x: Math.cos(a) * 0.3, y: 0.71, z: Math.sin(a) * 0.3 }; }), GOLD));
     p.glow = k.sph(0.1, '#fff2b0', 0, 0.36, 0, k.glow('#ffe08a')); g.add(p.glow);
     return { g, p, top: 1.25 };
   },
@@ -378,6 +405,7 @@ export function buildTowerModel(kit, type, skinColors, tint) {
   kit.kinds.set(skinColors[0], 'stone'); kit.kinds.set(skinColors[1], 'stone'); kit.texOn = true;
   let m;
   try { m = build(kit, def.color, skinColors); } finally { kit.texOn = false; }
+  bake(THREE, m.g, partsOf(THREE, { p: m.p, t: m.turret }));
   root.add(kit.blob(def.trap ? 0.3 : 0.52));
   m.type = type; m.root = root; m.body = m.g; root.add(m.g);
   // rubble for a wrecked tower
@@ -407,9 +435,13 @@ export function tickTowerModel(kit, m, t, T, def) {
     if (tier >= 2 && !def.noDecor) {
       const flag = new THREE.Mesh(kit.G('flag', () => new THREE.PlaneGeometry(0.2, 0.12)), new THREE.MeshLambertMaterial({ color: def.color, side: THREE.DoubleSide }));
       flag.position.set(0.4, 0.78, 0.1); m.flag = flag;
-      m.decor.add(kit.cyl(0.012, 0.012, 0.5, '#3a2a22', 5, 0.3, 0.2, 0.1), flag); flag.position.set(0.4, 0.58, 0.1);
+      m.decor.add(kit.cyl(0.012, 0.012, 0.5, '#3a2a22', 5, 0.3, 0.2, 0.1), flag); flag.position.set(0.4, 0.62, 0.1);
     }
-    if (tier >= 3) m.decor.add(kit.tor(0.4, 0.025, GOLD, 0, 0.16));
+    if (tier >= 3) {
+      m.decor.add(kit.tor(0.43, 0.025, GOLD, 0, 0.13));
+      for (const a of [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4]) { const x = Math.cos(a) * 0.43, z = Math.sin(a) * 0.43; m.decor.add(kit.cyl(0.045, 0.055, 0.26, '#cfc6b0', 6, x, 0.06, z), kit.cone(0.065, 0.14, def.color, 6, x, 0.32, z), kit.sph(0.022, GOLD, x, 0.475, z)); }
+    }
+    if (tier >= 4) for (const sx of [-1, 1]) m.decor.add(kit.cyl(0.012, 0.012, 0.62, '#3a2a22', 5, sx * 0.44, 0.1, 0), kit.box(0.015, 0.2, 0.13, def.color, sx * 0.44, 0.46, 0.075), kit.box(0.02, 0.025, 0.14, GOLD, sx * 0.44, 0.66, 0.075));
     if (tier >= 4) for (const a of [0.6, 2.2, 3.8, 5.4]) m.decor.add(kit.oct(0.045, '#7fe0ff', Math.cos(a) * 0.4, 0.22, Math.sin(a) * 0.4, kit.glow('#3fb0e0')));
     if (t.mastery || tier >= 5) { m.aura = kit.tor(0.52, 0.02, '#f5c542', 0, 0.03, 0, { transparent: true, opacity: 0.6, ...kit.glow('#f5c542') }); m.decor.add(m.aura); } else m.aura = null;
   }
@@ -424,6 +456,7 @@ export function buildCastle(kit, sk) {
   const W = sk.wall, W2 = sk.wall2, R = sk.roof;
   kit.kinds.set(W, 'stone'); kit.kinds.set(W2, 'stone'); kit.kinds.set(R, 'roof'); kit.texOn = true;
   try { buildCastleParts(kit, sk, g, p); } finally { kit.texOn = false; }
+  bake(THREE, g, partsOf(THREE, p), { ao: [0.6, 0.6] });
   g.add(kit.blob(1.6, 0, 0.1));
   return { g, p };
 }
@@ -431,7 +464,15 @@ function buildCastleParts(kit, sk, g, p) {
   const THREE = kit.THREE;
   const W = sk.wall, W2 = sk.wall2, R = sk.roof;
   const row = (key, n, step, w, h, d, y, z, c, x0 = 0) => kit.merged(key, Array.from({ length: n }, (_, i) => ({ geo: kit.BOXG(w, h, d), x: x0 + (i - (n - 1) / 2) * step, y: y + h / 2, z })), c);
-  g.add(kit.box(2.6, 0.06, 1.2, '#a79f8e', 0, 0, 0.42));                                   // courtyard slab
+  // forecourt: worn flagstones fanning out from the gate, fraying into the grass (no hard slab)
+  const flags = [];
+  for (let iz = 0; iz < 6; iz++) for (let ix = 0; ix < 11; ix++) {
+    const x = -1.25 + ix * 0.25 + (iz % 2) * 0.12, z = 0.12 + iz * 0.17, h01 = ((ix * 73 + iz * 151 + 11) % 97) / 97;
+    const r = Math.hypot(x / 1.38, (z - 0.05) / 1.02);
+    if (r > 1 || (r > 0.72 && h01 < (r - 0.72) * 2.6)) continue;
+    flags.push({ geo: kit.BOXG(0.225 - h01 * 0.03, 0.05, 0.15), x: x + (h01 - 0.5) * 0.02, y: 0.012 + h01 * 0.012, z, ry: (h01 - 0.5) * 0.22 });
+  }
+  g.add(kit.merged('forecourt', flags, '#a79f8e'));
   g.add(kit.box(2.2, 0.08, 0.62, W2, 0, 0.06, -0.12));                                     // wall footing
   g.add(kit.box(2.1, 0.62, 0.5, W2, 0, 0.06, -0.12));                                      // curtain wall
   g.add(row('cbat', 11, 0.2, 0.13, 0.12, 0.5, 0.68, -0.12, W2));                             // its battlements
@@ -472,8 +513,51 @@ function buildCastleParts(kit, sk, g, p) {
     const s = kit.cone(0.045, 0.24, '#b08d62', 5, Math.cos(a) * rx, 0, cy + Math.sin(a) * rz + 0.55);
     g.add(s); p.stakes.push(s);
   }
+  dressCastle(kit, sk, g, p);
   p.heroPerch = { x: 0, y: 1.26, z: 0.0 };
   buildCastleDamage(kit, sk, g, p);
+}
+
+// The finer work on the keep: string courses, corbels under the battlements, buttresses, a stone arch round the gate, a
+// plank drawbridge with its chains, lamplit windows, gilded finials and pennants.
+function dressCastle(kit, sk, g, p) {
+  const THREE = kit.THREE, W = sk.wall, W2 = sk.wall2, R = sk.roof, GLASS = '#ffd27a', lit = kit.glow('#ff9a30');
+  // string courses and a footing plinth
+  g.add(kit.box(1.06, 0.045, 0.86, W2, 0, 0.66 + 0.33, 0), kit.box(1.08, 0.12, 0.88, W2, 0, 0.03, 0), kit.box(1.08, 0.06, 0.88, W2, 0, 1.17, 0));
+  g.add(kit.box(0.68, 0.05, 0.56, W2, 0, 1.58, -0.3));
+  // corbels carrying every battlement
+  const corb = [];
+  for (const sx of [-1, 1]) for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; corb.push({ geo: kit.BOXG(0.05, 0.1, 0.07), x: sx * 0.95 + Math.cos(a) * 0.375, y: 1.4, z: Math.sin(a) * 0.375, ry: -a }); }
+  for (let i = 0; i < 8; i++) corb.push({ geo: kit.BOXG(0.06, 0.09, 0.06), x: -0.42 + i * 0.12, y: 1.12, z: 0.42 });
+  g.add(kit.merged('ccorb', corb, W2));
+  // tower footings, upper bands and buttresses against the curtain wall
+  for (const sx of [-1, 1]) {
+    g.add(kit.cyl(0.43, 0.47, 0.14, W2, 12, sx * 0.95, 0, 0), kit.band(0.378, 1.08, W2, 0.04, 14).translateX(sx * 0.95));
+    g.add(kit.cyl(0.42, 0.45, 0.04, '#3a2a22', 12, sx * 0.95, 1.49, 0), kit.cyl(0.14, 0.17, 0.045, GOLD, 12, sx * 0.95, 1.86, 0), kit.sph(0.04, GOLD, sx * 0.95, 2.13, 0), kit.sph(0.03, GOLD, sx * 1.02, 1.47, -0.36));
+    for (const x of [0.6, 0.72]) { const b = kit.box(0.08, 0.5, 0.16, W2, sx * x, 0.02, x === 0.6 ? 0.42 : 0.16); b.rotation.x = 0.14; g.add(b); }
+    // lamplit windows in the round towers
+    for (const [a, y] of [[1.15, 1.12], [1.95, 0.72], [sx > 0 ? 0.55 : 2.6, 0.95]]) { const x = sx * 0.95 + Math.cos(a) * 0.378, z = Math.sin(a) * 0.378; const fr = kit.box(0.1, 0.17, 0.03, W2, x, y - 0.015, z), w = kit.box(0.055, 0.12, 0.03, GLASS, x + Math.cos(a) * 0.008, y, z + Math.sin(a) * 0.008); fr.rotation.y = w.rotation.y = Math.PI / 2 - a; w.material = kit.M(GLASS, lit); g.add(fr, w); }
+  }
+  // the gate: a ring of arch stones, a keystone, the drawbridge and its chains
+  const arch = [];
+  for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI; arch.push({ geo: kit.BOXG(0.085, 0.1, 0.07), x: Math.cos(a) * 0.23, y: 0.47 + Math.sin(a) * 0.23, z: 0.42, rz: a - Math.PI / 2 }); }
+  for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) arch.push({ geo: kit.BOXG(i % 2 ? 0.08 : 0.11, 0.095, 0.06), x: sx * 0.23, y: 0.11 + i * 0.105, z: 0.415 });
+  g.add(kit.merged('carch', arch, W2), kit.box(0.08, 0.12, 0.09, GOLD, 0, 0.66, 0.425));
+  g.add(kit.merged('cbridge', [-0.15, -0.05, 0.05, 0.15].map((x) => ({ geo: kit.BOXG(0.092, 0.035, 0.52), x, y: 0.075, z: 0.68 })), WOOD));
+  g.add(kit.merged('cbiron', [0.5, 0.86].map((z) => ({ geo: kit.BOXG(0.42, 0.012, 0.035), y: 0.098, z })), IRON));
+  g.add(kit.merged('cchain', [-1, 1].map((s) => ({ geo: kit.BOXG(0.012, 0.012, 0.6), x: s * 0.2, y: 0.36, z: 0.67, rx: 0.78 })), IRON));
+  // donjon windows, a lantern turret on its ridge
+  for (const x of [-0.13, 0.13]) g.add(kit.sph(0.028, GLASS, x, 1.42, -0.04, lit), kit.box(0.055, 0.1, 0.02, GLASS, x, 1.31, -0.045));
+  g.add(kit.cyl(0.1, 0.11, 0.26, W, 8, 0, 1.72, -0.34), kit.cyl(0.035, 0.035, 0.07, GLASS, 8, 0, 1.82, -0.235), kit.cone(0.14, 0.3, R, 8, 0, 1.98, -0.34), kit.sph(0.03, GOLD, 0, 2.3, -0.34));
+  // banners with gilt rods, and pennants on every spire
+  for (const sx of [-1, 1]) g.add(kit.box(0.2, 0.02, 0.025, GOLD, sx * 0.33, 0.95, 0.42), kit.box(0.05, 0.05, 0.008, GOLD, sx * 0.33, 0.8, 0.42));
+  p.pennants = [];
+  const flagGeo = kit.G('pennant', () => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.055, 0, 0, -0.055, 0, 0.27, 0, 0], 3)); q.computeVertexNormals(); return q; });
+  const flagMat = new THREE.MeshLambertMaterial({ color: sk.flag, side: THREE.DoubleSide });
+  for (const [x, y, z] of [[-0.95, 2.25, 0], [0.95, 2.25, 0], [-1.02, 1.62, -0.36], [1.02, 1.62, -0.36]]) {
+    g.add(kit.cyl(0.008, 0.008, 0.2, '#3a2a22', 4, x, y - 0.15, z));
+    const f = new THREE.Mesh(flagGeo, flagMat); f.position.set(x, y, z); g.add(f); p.pennants.push(f);
+  }
 }
 
 // Damage stages in 3D (v1.70.4, DEC-269), the same thresholds as the 2D keep (src/game/damage-stages.js): cracks on the
@@ -527,6 +611,7 @@ export function tickCastle(m, game, T, sk, still = false) {
     p.cracks1.visible = st >= 1; p.cracks2.visible = st >= 2; p.rubble.visible = st >= 2; p.merlon.visible = st < 2; p.fire.visible = st >= 3;
     if (st >= 3) p.flames.forEach((f, i) => { const k = still ? 1 : 0.85 + 0.25 * Math.abs(Math.sin(T * (9 + i) + i)); f.scale.y = f.userData.sc * k * (i % 2 ? 0.9 : 1); });
   }
+  p.pennants?.forEach((f, i) => { f.rotation.y = still ? 0.2 : 0.2 + Math.sin(T * 4 + i * 1.7) * 0.3; });
   const f = m.p.flag, pos = f.geometry.attributes.position;
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i); pos.setZ(i, Math.sin(T * 6 + x * 9) * 0.04 * (x + 0.2) * 3); }
   pos.needsUpdate = true;

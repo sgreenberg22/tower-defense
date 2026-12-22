@@ -9,6 +9,8 @@ const TAU = Math.PI * 2;
 // v1.70.4: impact particle sizes (shared functions, not one made per particle) and the classic palette's damage tints.
 const SZ = { spark: (k) => 0.028 * (1 - k), ember: (k) => 0.035 * (1 - k), mote: (k) => 0.032 * (1 - k * 0.7), shard: (k) => 0.05 * Math.min(1, k * 8) * (k > 0.6 ? (1 - k) / 0.4 : 1), drop: (k) => 0.03 * (1 - k * 0.5) };
 const IMPACT_TINT = { physical: '#ffdcd6', magic: '#e6d0ff', fire: '#ffc08a', poison: '#c9f29a' };
+// height, size and colour of each glowing tower's halo
+const HALO = { mage: [1.72, 0.95, '#c890ff'], tesla: [1.3, 1.0, '#8ad8ff'], obelisk: [1.85, 1.1, '#ffd870'], frost: [0.65, 0.95, '#90dcff'], venom: [0.88, 0.95, '#8ae048'], voidwell: [0.6, 1.0, '#a070ff'], sanctum: [0.4, 0.8, '#ffe8a0'] };
 // The n-th new particle (1, 2, 3…) of a pool is kept at this scale: 1 keeps all, 0.25 keeps every 4th (DEC-071).
 export function keepParticle(n, scale = 1) { return scale >= 1 || n % Math.max(1, Math.round(1 / Math.max(0.01, scale))) === 0; }
 
@@ -75,6 +77,9 @@ export class Fx3D {
     this.ring = new Pool(THREE, new THREE.RingGeometry(0.8, 1, 28).rotateX(-Math.PI / 2), add({ side: THREE.DoubleSide }), 40);
     this.scorch = new Pool(THREE, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: kit.tex('blob'), transparent: true, depthWrite: false, opacity: 0.9 }), 40);   // at most 40 scorch marks (DEC-280)
     this.scorch.mesh.renderOrder = 2;
+    this.flares = new Pool(THREE, new THREE.PlaneGeometry(1, 1), add({ map: kit.tex('glow'), fog: false, toneMapped: false }), 48);
+    this.flares.mesh.renderOrder = 6;
+    this.group.add(this.flares.mesh);
     this.smoke.mesh.castShadow = false; this.debris.mesh.castShadow = true;
     // projectiles
     const boltGeo = (() => {
@@ -196,6 +201,7 @@ export class Fx3D {
       const a = rnd() * TAU, sp = 2 + rnd() * 3;
       this.spark.add({ x, y: 0.3, z, vx: Math.cos(a) * sp, vy: 1 + rnd() * 3, vz: Math.sin(a) * sp, g: 7, life: 0.4 + rnd() * 0.3, size: (k) => 0.035 * (1 - k), c0: '#fff3c0', c1: '#ff8a2a' });
     }
+    this.flare(x, 0.35, z, R * 2.2, '#ffb050', 0.22);
     // shockwave and scorch
     this.ring.add({ x, y: 0.05, z, life: 0.35, size: (k) => R * (0.3 + 0.8 * k), c0: '#b07a40', c1: '#402010', fade: 1 });
     this.scorch.add({ x, y: 0.02, z, life: 5, size: (k) => R * 1.5 * (k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1), c0: '#ffffff' });
@@ -225,6 +231,7 @@ export class Fx3D {
     const x = tower.cx, z = tower.cy, a = tower.aim ?? -Math.PI / 2, dx = Math.cos(a), dz = Math.sin(a), y = kind === 'ball' ? 0.6 : 0.9;
     for (let i = 0; i < 5; i++) this.smoke.add({ x: x + dx * 0.45, y, z: z + dz * 0.45, vx: dx * (0.5 + Math.random()), vy: 0.3 + Math.random() * 0.3, vz: dz * (0.5 + Math.random()), drag: 2.5, life: 0.8, size: (k) => 0.06 + 0.16 * k, c0: '#d8d4cc', c1: '#f0f0f0' });
     if (kind === 'ball') this.fire.add({ x: x + dx * 0.5, y, z: z + dz * 0.5, life: 0.12, size: (k) => 0.14 * (1 - k * 0.5), c0: '#fff2b0', c1: '#ff8a2a' });
+    if (kind === 'ball') this.flare(x + dx * 0.55, y, z + dz * 0.55, 0.8, '#ffc060', 0.12);
   }
   // ---------- v1.70.4 (B10) ----------
   // Impact particles where a shot lands (DEC-266), by damage type, from the pooled instanced meshes: physical sparks,
@@ -233,12 +240,38 @@ export class Fx3D {
   impact(x, y, kind = 'physical', power = 1) {
     const rnd = Math.random, z = y, P = this.pal?.dmg || IMPACT_TINT, n = Math.min(7, Math.round(4 * Math.min(1.8, power)));
     const h = 0.32;
+    if (kind === 'magic' || kind === 'fire') this.flare(x, h, z, 0.6 * Math.min(1.6, power), kind === 'fire' ? '#ff8a30' : '#b080ff');
     if (kind === 'fire') for (let i = 0; i < n; i++) { const a = rnd() * TAU; this.fire.add({ x, y: h, z, vx: Math.cos(a) * 0.5, vy: 0.9 + rnd() * 0.8, vz: Math.sin(a) * 0.5, drag: 2, life: 0.4 + rnd() * 0.2, size: SZ.ember, c0: P.fire, c1: '#a02a08' }); }
     else if (kind === 'magic') for (let i = 0; i < n; i++) { const a = rnd() * TAU; this.motes.add({ x, y: h, z, vx: Math.cos(a) * 1.1, vy: 0.3 + rnd() * 0.6, vz: Math.sin(a) * 1.1, drag: 3, life: 0.35 + rnd() * 0.15, size: SZ.mote, c0: '#ffffff', c1: P.magic }); }
     else if (kind === 'frost') for (let i = 0; i < n; i++) { if (!keepParticle((this.sn = (this.sn || 0) + 1), this.particleScale)) continue; const a = rnd() * TAU; this.shards.add({ x: x + Math.cos(a) * 0.12, y: 0.05, z: z + Math.sin(a) * 0.12, life: 0.45, size: SZ.shard, sy: 2, rx: (rnd() - 0.5) * 0.8, rz: (rnd() - 0.5) * 0.8, ry: rnd() * TAU, c0: '#d8f2ff' }); }
     else if (kind === 'poison') for (let i = 0; i < n; i++) { const a = rnd() * TAU; this.motes.add({ x, y: h, z, vx: Math.cos(a) * 0.6, vy: 0.6 + rnd() * 0.5, vz: Math.sin(a) * 0.6, g: 5, life: 0.4, size: SZ.drop, c0: P.poison, c1: '#3f7a2a' }); }
     else for (let i = 0; i < n; i++) { const a = rnd() * TAU, sp = 1.6 + rnd() * 1.8; this.spark.add({ x, y: h, z, vx: Math.cos(a) * sp, vy: 0.6 + rnd() * 1.4, vz: Math.sin(a) * sp, g: 8, life: 0.2 + rnd() * 0.12, size: SZ.spark, c0: '#fff6d0', c1: P.physical }); }
   }
+  // A soft halo on every glowing tower: the crystal, the orb, the flask. One instanced draw, facing the camera.
+  halos(game, caps, t, liftOf) {
+    if (!this.halo) {
+      const mat = new this.T.MeshBasicMaterial({ map: this.kit.tex('glow'), transparent: true, depthWrite: false, blending: this.T.AdditiveBlending, fog: false, opacity: 0.6, toneMapped: false });
+      this.halo = new this.T.InstancedMesh(new this.T.PlaneGeometry(1, 1), mat, 48); this.halo.frustumCulled = false; this.halo.renderOrder = 4; this.group.add(this.halo);
+      this._h = { m: new this.T.Matrix4(), v: new this.T.Vector3(), s: new this.T.Vector3(), c: new this.T.Color() };
+    }
+    const { m, v, s, c } = this._h;
+    let n = 0;
+    if (caps.quality !== 'low' && this.camQ) for (const tw of game.towers) {
+      const H = HALO[tw.type];
+      if (!H || tw.ruined || n >= 48) continue;
+      const k = H[1] * (1 + 0.1 * Math.sin(t * 2.6 + tw.cx * 3));
+      m.compose(v.set(tw.cx, H[0] * (1 + 0.05 * (Math.min(tw.tier || 1, 5) - 1)) + liftOf(tw.cx, tw.cy), tw.cy), this.camQ, s.set(k, k, k));
+      this.halo.setMatrixAt(n, m); this.halo.setColorAt(n, c.set(H[2]).multiplyScalar(0.7)); n++;
+    }
+    this.halo.count = n; this.halo.instanceMatrix.needsUpdate = true;
+    if (this.halo.instanceColor) this.halo.instanceColor.needsUpdate = true;
+  }
+  // A quick bloom of light that faces the camera (muzzles, blasts, spells).
+  flare(x, y, z, size, color, life = 0.16) {
+    if (!this.camQ) return;
+    this.flares.add({ x, y, z, q: this.camQ, life, size: (k) => size * (0.6 + 0.7 * k), c0: color, c1: '#000000' });
+  }
+
   clearScorch() { this.scorch.clear(); }   // a new wave clears the scorch marks (DEC-280)
 
   // Torches at night (DEC-263): a small flame on every tower and a warm pool of light on the ground under it, faded in
@@ -526,9 +559,9 @@ export class Fx3D {
   }
 
   update(dt) {
-    for (const p of [this.fire, this.smoke, this.debris, this.spark, this.ring, this.scorch, this.arrows, this.spikes, this.shards, this.glows, this.bolt, this.motes, this.thin, this.rubble, this.notes]) p.update(dt);
+    for (const p of [this.fire, this.smoke, this.debris, this.spark, this.ring, this.scorch, this.arrows, this.spikes, this.shards, this.glows, this.bolt, this.motes, this.thin, this.rubble, this.notes, this.flares]) p.update(dt);
     if (this.lightT > 0) { this.lightT -= dt; this.light.intensity *= Math.max(0, 1 - dt * 14); if (this.lightT <= 0) this.light.intensity = 0; }
   }
-  clear() { for (const p of [this.fire, this.smoke, this.debris, this.spark, this.ring, this.scorch, this.arrows, this.spikes, this.shards, this.glows, this.bolt, this.motes, this.thin, this.rubble, this.notes]) p.clear(); this.place(this.shells, [], () => [0, 0, 0]); this.light.intensity = 0; }
+  clear() { for (const p of [this.fire, this.smoke, this.debris, this.spark, this.ring, this.scorch, this.arrows, this.spikes, this.shards, this.glows, this.bolt, this.motes, this.thin, this.rubble, this.notes, this.flares]) p.clear(); if (this.halo) this.halo.count = 0; this.place(this.shells, [], () => [0, 0, 0]); this.light.intensity = 0; }
   dispose() { this.scene.remove(this.group); this.group.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); }
 }
